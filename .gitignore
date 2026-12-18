@@ -1,10 +1,59 @@
+# ============================================================================
+# Nada del juego original ni nada derivado de él puede subirse al repo.
+# El repo solo contiene código, scripts, parches y documentación propios.
+# ============================================================================
+
+# --- Disco y ficheros extraídos ---------------------------------------------
 nemo.iso
 nemo_files/
-*.elf
+*.[iI][sS][oO]
+*.[bB][iI][nN]
+*.[cC][uU][eE]
+*.[iI][mM][gG]
+*.[cC][hH][dD]
+*.[cC][sS][oO]
+*.[zZ][sS][oO]
+*.[mM][dD][fF]
+*.[nN][rR][gG]
+
+# Ejecutables y módulos de PS2
+*.[eE][lL][fF]
 SLES_*
 SLUS_*
 SCES_*
 SCUS_*
-*.iso
-*.bin
-*.img
+*.[iI][rR][xX]
+
+# Datos del juego (vídeo, archivos empaquetados)
+*.[pP][sS][sS]
+GAME.DAT
+DUMMY.DAT
+
+# --- BIOS, tarjetas de memoria, estados --------------------------------------
+[sS][cC][pP][hH]*
+*.[nN][vV][mM]
+*.[mM][eE][cC]
+*.[mM][cC][dD]
+*.ps2
+*.p2s
+
+# --- Salida generada (C++ traducido = código del juego) ----------------------
+work/
+build/
+out/
+games/
+generated/
+dumps/
+textures/
+
+# --- Ghidra ----------------------------------------------------------------
+*.gpr
+*.rep/
+*.lock
+*.lock~
+
+# --- Varios ----------------------------------------------------------------
+*.log
+.DS_Store
+.vscode/
+.idea/
