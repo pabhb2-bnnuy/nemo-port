@@ -26,3 +26,23 @@ NEMO_WIDESCREEN="${NEMO_WIDESCREEN:-1}"
 # Resolución interna por defecto de scripts/play.sh: el juego dibuja a 640x448 por esta escala.
 # 3 = 1920x1344, lo justo para 1080p. 4 = 2560x1792, para 1440p o como supersampling en 1080p.
 NEMO_SCALE="${NEMO_SCALE:-3}"
+
+# --- Texturas HD (docs/texturas-hd.md) ---------------------------------------
+NEMO_TEX="$NEMO_WORK/textures"
+NEMO_TEX_DUMP_DIR="$NEMO_TEX/dump"   # texturas originales volcadas (de los tours y al jugar)
+NEMO_TEX_HD_DIR="$NEMO_TEX/hd"       # paquete HD generado
+# 1 = play.sh vuelca las texturas nuevas que encuentres jugando (luego: scripts/textures.sh upscale).
+NEMO_TEX_DUMP="${NEMO_TEX_DUMP:-1}"
+# 1 = play.sh carga el paquete HD si existe.
+NEMO_TEX_HD="${NEMO_TEX_HD:-1}"
+# Tamaño de las texturas HD respecto a las originales: 4 (más nítido) o 2 (menos memoria).
+NEMO_TEX_SCALE="${NEMO_TEX_SCALE:-4}"
+# Modelo de Real-ESRGAN: realesrgan-x4plus (general) o realesrgan-x4plus-anime (más plano, tipo dibujo).
+NEMO_TEX_MODEL="${NEMO_TEX_MODEL:-realesrgan-x4plus}"
+# Memoria de vídeo para texturas HD (MB). Un nivel con x4 ocupa ~200 MB. Con x2, 256 sobra.
+NEMO_TEX_VRAM_MB="${NEMO_TEX_VRAM_MB:-512}"
+
+# Real-ESRGAN ncnn-vulkan (BSD-3, xinntao), funciona con cualquier GPU con Vulkan.
+REALESRGAN_URL="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip"
+REALESRGAN_SHA256="e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96"
+REALESRGAN_DIR="$NEMO_WORK/tools/realesrgan"

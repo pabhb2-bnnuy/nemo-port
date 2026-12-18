@@ -26,9 +26,13 @@ nemo-port/                 ← este repo (público)
 ├── scripts/               setup, build y configuración
 ├── patches/               parches .pnach propios (60 fps, 16:9…)
 ├── tool-patches/          arreglos a ps2-native-recomp pendientes de entrar upstream
+├── tools/                 reescalado de texturas con IA
+├── tours/                 grabaciones de mandos para volcar las texturas automáticamente
 └── docs/                  análisis y notas del port
 ../nemo-work/              ← fuera del repo, nunca se sube
 ├── ps2-native-recomp/     herramienta + juego traducido + builds
+├── textures/              texturas volcadas y paquete HD
+├── tools/                 Real-ESRGAN
 └── *.log
 ```
 
@@ -38,7 +42,7 @@ Linux x86-64, git, clang (con libc++), CMake, Ninja, Python 3, SDL2 y un driver 
 En Arch/CachyOS:
 
 ```sh
-sudo pacman -S --needed git clang libc++ libc++abi cmake ninja python sdl2 vulkan-icd-loader
+sudo pacman -S --needed git clang libc++ libc++abi cmake ninja python python-pillow sdl2 vulkan-icd-loader
 ```
 
 ## Uso
@@ -49,6 +53,9 @@ scripts/setup.sh
 
 # 2. Traduce y compila el juego (la ISO por defecto es ./nemo.iso)
 NEMO_ISO=/ruta/a/nemo.iso scripts/build.sh
+
+# 3. Opcional: genera tu paquete de texturas HD (~2 min, ver docs/texturas-hd.md)
+scripts/textures.sh all
 ```
 
 Para jugar:
@@ -84,6 +91,7 @@ Ver [docs/estado.md](docs/estado.md).
 - [docs/analisis-elf.md](docs/analisis-elf.md): análisis del ejecutable y del disco.
 - [docs/herramientas.md](docs/herramientas.md): recompiladores de PS2 existentes y por qué usamos este.
 - [docs/estado.md](docs/estado.md): qué funciona y qué no.
+- [docs/texturas-hd.md](docs/texturas-hd.md): texturas HD con IA y cómo grabar tours.
 
 ## Licencia
 

@@ -69,10 +69,17 @@ de contadores en imágenes. Dibujar a 120 o 180 fps exige una de estas dos cosas
 
 Las dos son investigación para una fase posterior, con Ghidra sobre el motor NU2.
 
+## 2026-12-18: texturas HD con IA
+
+Cualquier usuario puede generar su paquete con `scripts/textures.sh all` (ver
+[texturas-hd.md](texturas-hd.md)). En la prueba desde cero, con el tour
+`00-intro-nivel-1`: 508 texturas volcadas y reescaladas x4 en 1,5 minutos (RX 6800 XT). En el
+primer nivel, con 512 MB para texturas HD, cada textura se carga una sola vez y el juego
+sigue a 60 fps.
+
 ## Siguiente paso
 
 1. Jugarlo en ventana: menús, primer nivel, sonido, guardar partida. Ir apuntando los fallos aquí.
 2. Enviar el arreglo de `sceCdSeek` a ps2-native-recomp.
-3. Texturas HD: volcar las texturas jugando (`PS2_TEX_DUMP`), reescalarlas con un modelo de IA
-   y cargarlas como sustitutas (`PS2_TEX_OVERRIDES`). El paquete no se sube al repo.
+3. Grabar tours de todos los niveles para que el paquete HD salga completo.
 4. Investigar más de 60 fps (ver arriba).

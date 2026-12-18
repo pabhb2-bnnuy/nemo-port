@@ -1,0 +1,75 @@
+gpu: espacio de texturas HD configurable (PS2_TEX_OVERRIDE_MB)
+
+El runtime reserva 112 MB para texturas HD. Un paquete x4 de un nivel de
+Buscando a Nemo ocupa ~200 MB: el runtime vaciaba la caché y volvía a
+decodificar PNGs del disco en mitad de la partida (1119 cargas para 492
+texturas). Con PS2_TEX_OVERRIDE_MB=512, 492 cargas para 492 texturas.
+Se limita a lo que admite la tarjeta y a los 28 bits de cached_dec.
+
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index 432d5a2..8776439 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -72,6 +72,10 @@ constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame
+ constexpr std::uint32_t kMipWords = 8;     // the mipmap words of a setup, in a table beside the setups (Batch::mips, make_mip)
+ constexpr std::uint32_t kDecodedWords = 4u << 20;
+ constexpr std::uint32_t kDecodedOverrideWords = 28u << 20;  // allocated in g_decoded only when PS2_TEX_OVERRIDES is enabled
++// The override space actually used: kDecodedOverrideWords unless PS2_TEX_OVERRIDE_MB asks for more (an HD pack whose textures of one
++// level do not fit would be decoded from disk again and again). Set in init_override_space, before g_decoded is made.
++std::uint32_t g_override_words = kDecodedOverrideWords;
++std::uint64_t g_max_buffer_bytes = 0;  // the adapter's limit for one storage buffer (binding and buffer), 0 when not known
+ constexpr std::uint32_t kDecodePrims = 64;
+ 
+ 
+@@ -2150,6 +2154,20 @@ void load_tex_index_file(const std::filesystem::path &tsv_path) {
+     }
+ }
+ 
++// PS2_TEX_OVERRIDE_MB=<n>: n MB of GPU memory for HD texture overrides instead of 112. Two limits apply: a texture's place in g_decoded
++// is kept in 28 bits (cached_dec, with the HD shift above them), and g_decoded is one storage buffer, so it must fit the adapter's limit.
++void init_override_space() {
++    g_override_words = kDecodedOverrideWords;
++    const std::string mb_text = os::env("PS2_TEX_OVERRIDE_MB");
++    if (mb_text.empty()) return;
++    const std::uint64_t fixed = static_cast<std::uint64_t>(kCachedWords) + kDecodedWords;
++    std::uint64_t most = (1ull << 28) - fixed;
++    if (g_max_buffer_bytes) most = std::min<std::uint64_t>(most, g_max_buffer_bytes / 4 > fixed ? g_max_buffer_bytes / 4 - fixed : 0);
++    const std::uint64_t want = static_cast<std::uint64_t>(std::max(0ll, std::atoll(mb_text.c_str()))) << 18;  // MB in 32-bit words
++    g_override_words = static_cast<std::uint32_t>(std::max<std::uint64_t>(kDecodedOverrideWords, std::min(want, most)));
++    std::fprintf(stderr, "[gpu] HD texture override space: %u MB (PS2_TEX_OVERRIDE_MB=%s)\n", g_override_words >> 18, mb_text.c_str());
++}
++
+ void init_tex_overrides() {
+     g_tex_index.clear();
+     g_ident_tex_key.clear();
+@@ -2732,10 +2750,10 @@ std::uint32_t resolve_tex_override(const std::uint32_t *w, std::uint32_t base_w,
+     }
+ 
+     const auto word_count = static_cast<std::uint32_t>(words.size());
+-    if (g_override_used + word_count > kDecodedOverrideWords) {
++    if (g_override_used + word_count > g_override_words) {
+         g_override_used = 0;
+         for (auto &kv : g_tex_index) kv.second.cached_dec = 0xFFFFFFFFu;
+-        if (word_count > kDecodedOverrideWords) return 0xFFFFFFFFu;
++        if (word_count > g_override_words) return 0xFFFFFFFFu;
+     }
+     const std::uint32_t dec_offset = kCachedWords + kDecodedWords + g_override_used;
+     g_override_used += word_count;
+@@ -5198,6 +5216,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+     WGPULimits limits = WGPU_LIMITS_INIT;
+     limits.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
+     limits.maxBufferSize = supported.maxBufferSize;
++    g_max_buffer_bytes = std::min<std::uint64_t>(supported.maxStorageBufferBindingSize, supported.maxBufferSize);
+     WGPUDeviceDescriptor dd = WGPU_DEVICE_DESCRIPTOR_INIT;
+     dd.requiredLimits = &limits;
+     WGPUFeatureName features[2];
+@@ -5353,7 +5372,8 @@ bool init(Mode m) {
+     g_scratch = make_buffer((static_cast<std::uint64_t>(g_copy_words) + 2ull * g_field_words) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
+     g_cache = make_buffer(static_cast<std::uint64_t>(kCacheWords) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
+     init_tex_overrides();
+-    const std::uint64_t decoded_words = static_cast<std::uint64_t>(kCachedWords) + kDecodedWords + (g_tex_overrides_enabled ? kDecodedOverrideWords : 0);
++    init_override_space();
++    const std::uint64_t decoded_words = static_cast<std::uint64_t>(kCachedWords) + kDecodedWords + (g_tex_overrides_enabled ? g_override_words : 0);
+     const WGPUBufferUsage decoded_usage = WGPUBufferUsage_Storage | (g_tex_overrides_enabled ? WGPUBufferUsage_CopyDst : 0);
+     g_decoded = make_buffer(decoded_words * 4, decoded_usage);  // the kept textures, then this submit's pictures (plus override space only when PS2_TEX_OVERRIDES is on)
+     if (const char *decode = std::getenv("PS2_DECODE")) g_decode = std::atoi(decode) != 0;

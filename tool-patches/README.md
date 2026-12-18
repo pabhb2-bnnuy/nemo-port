@@ -8,3 +8,4 @@ Cuando un arreglo entra upstream, se borra el parche de aquí y se sube el commi
 | Parche | Qué arregla | Estado upstream |
 |---|---|---|
 | `ps2-native-recomp/0001-cdvdman-async-seek.patch` | `sceCdSeek` no llamaba al callback de `sceCdCallback`; `NUSOUND2.IRX` esperaba para siempre y el juego no pasaba de la pantalla negra | Sin enviar |
+| `ps2-native-recomp/0002-tex-override-budget.patch` | El espacio para texturas HD estaba fijo en 112 MB; un nivel con texturas x4 no cabía y se recargaban PNGs en mitad de la partida. Ahora es configurable con `PS2_TEX_OVERRIDE_MB` | Sin enviar |
