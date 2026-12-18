@@ -1,0 +1,10 @@
+nemo.iso
+nemo_files/
+*.elf
+SLES_*
+SLUS_*
+SCES_*
+SCUS_*
+*.iso
+*.bin
+*.img
