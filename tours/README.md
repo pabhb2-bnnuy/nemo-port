@@ -1,8 +1,9 @@
 # Tours
 
 Grabaciones de mandos desde el encendido que recorren el juego. `scripts/textures.sh dump`
-las reproduce sin ventana para volcar las texturas. Solo contienen pulsaciones y sumas de
-comprobación, nada del juego. Ver [docs/texturas-hd.md](../docs/texturas-hd.md).
+las reproduce sin ventana para volcar las texturas (`scripts/install.sh` lo hace solo). Solo
+contienen pulsaciones y sumas de comprobación, nada del juego. Los graba quien mantiene el
+proyecto; los usuarios no tienen que grabar nada. Ver [docs/texturas-hd.md](../docs/texturas-hd.md).
 
 | Tour | Recorre | Imágenes |
 |---|---|---|

@@ -142,9 +142,32 @@ de 24 píxeles por imagen (giros de cámara muy bruscos) se mezclan en vez de se
 `PS2_FRAMEGEN_DUMP=<carpeta>` (con `PS2_FRAMEGEN_DUMP_FROM=<imagen>`) guarda A, B y la imagen
 generada para revisarlas.
 
+## 2026-12-19: instalación de una orden y texturas HD al momento
+
+- [`scripts/install.sh`](../scripts/install.sh) hace setup, build y texturas de una vez.
+  Comprueba antes las dependencias y recuerda la ISO para actualizar después.
+- Mientras se juega, las texturas que los tours no cubren se reescalan en segundo plano
+  (`play.sh`, `NEMO_TEX_LIVE`). El juego las usa en cuanto están gracias al parche
+  [`0005`](../tool-patches/ps2-native-recomp/0005-tex-watch-index.patch).
+- Los tours son trabajo de quien mantiene el proyecto: el usuario no graba nada.
+
+**Fallo encontrado al probar `install.sh` desde cero**, en una carpeta de trabajo vacía como la
+de un usuario nuevo. El tour se paraba en la imagen 3860 («missing code at 0x106D1C») y solo
+se volcaban 3 texturas de 508. Un build recién hecho no conoce todo el código del juego: en la
+ventana el runtime lo traduce al vuelo (ee-live), pero sin ventana estaba apagado. En la carpeta
+de trabajo de siempre no se veía porque las exploraciones de días anteriores ya habían añadido
+esa dirección. Ahora `textures.sh` y `tour.sh` reproducen con `PS2_EE_LIVE=1`. Desde cero salen
+las 508 texturas y el tour se reproduce igual hasta el final.
+
+**Saltar a cada nivel (en curso).** Para tours cortos, uno por nivel. El ejecutable guarda cuatro
+códigos de trucos como texto (`t` = △, `s` = □, `o` = ○) en `0x4BE5A0`-`0x4BE600`. Dos muestran
+«Cheat!» en el menú principal, entre ellos el de las guías (△△△□□○□△○□△□△□△○△△), pero
+ninguno cambia la selección de nivel ni añade una opción al menú de pausa.
+
 ## Siguiente paso
 
-1. Jugarlo en ventana: menús, primer nivel, sonido, guardar partida. Ir apuntando los fallos aquí.
-2. Enviar el arreglo de `sceCdSeek` a ps2-native-recomp.
-3. Grabar tours de todos los niveles para que el paquete HD salga completo.
-4. Investigar más de 60 fps (ver arriba).
+1. Saltar directamente a cada nivel (selección de nivel desbloqueada), para grabar un tour corto
+   por nivel y que el paquete HD salga completo.
+2. Pulir Smooth motion: halos en los bordes y giros de cámara muy bruscos.
+3. Jugarlo entero e ir apuntando los fallos aquí.
+4. Enviar los arreglos de `tool-patches/` a ps2-native-recomp.

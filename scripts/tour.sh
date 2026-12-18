@@ -33,7 +33,7 @@ replay() {
   local tmp args=()
   tmp="$(mktemp -d)"
   mapfile -t args < <(base_args headless)
-  (cd "$RECOMP_DIR" && "$run" "${args[@]}" --memcard "$tmp/card.ps2" --quick-dir "$tmp" --replay "$1" > "$tmp/log" 2>&1) || true
+  (cd "$RECOMP_DIR" && PS2_EE_LIVE=1 "$run" "${args[@]}" --memcard "$tmp/card.ps2" --quick-dir "$tmp" --replay "$1" > "$tmp/log" 2>&1) || true
   if grep -q 'same to the end' "$tmp/log"; then
     rm -rf "$tmp"
     return 0

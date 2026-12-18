@@ -39,6 +39,9 @@ NEMO_TEX_HD_DIR="$NEMO_TEX/hd"       # paquete HD generado
 NEMO_TEX_DUMP="${NEMO_TEX_DUMP:-1}"
 # 1 = play.sh carga el paquete HD si existe.
 NEMO_TEX_HD="${NEMO_TEX_HD:-1}"
+# 1 = mientras juegas, las texturas nuevas se reescalan en segundo plano y pasan a HD en unos segundos
+# (hace falta haber ejecutado scripts/textures.sh una vez, que descarga Real-ESRGAN).
+NEMO_TEX_LIVE="${NEMO_TEX_LIVE:-1}"
 # Tamaño de las texturas HD respecto a las originales: 4 (más nítido) o 2 (menos memoria).
 NEMO_TEX_SCALE="${NEMO_TEX_SCALE:-4}"
 # Modelo de Real-ESRGAN: realesrgan-x4plus (general) o realesrgan-x4plus-anime (más plano, tipo dibujo).

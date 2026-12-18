@@ -1,6 +1,6 @@
 # Parches
 
-Parches en formato PCSX2 (`.pnach`) para mejoras (60 fps, 16:9…). `scripts/build.sh` aplica
+Parches en formato PCSX2 (`.pnach`) para arreglos y mejoras del juego. `scripts/build.sh` aplica
 todos los `*.pnach` de esta carpeta al traducir el juego: un cambio en el código tiene que
 estar en la traducción, así que **hay que recompilar después de añadir o tocar un parche**.
 

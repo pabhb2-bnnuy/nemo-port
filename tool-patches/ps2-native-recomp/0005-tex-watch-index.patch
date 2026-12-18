@@ -1,0 +1,106 @@
+Texturas HD nuevas mientras se juega (PS2_TEX_WATCH=1)
+
+Con PS2_TEX_OVERRIDES=<carpeta>, el runtime vuelve a leer cada 120
+imágenes el textures_index.tsv si ha crecido (solo líneas enteras) y usa
+sus texturas desde el siguiente dibujo. Así un reescalador que trabaja
+en segundo plano mientras se juega pone las texturas en HD sin reiniciar.
+
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index ce072a4..800fc86 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -2117,7 +2117,69 @@ void note_tex_upload_key(std::uint32_t dbp, std::uint64_t key) {
+     track_tex_key(key);
+ }
+ 
++// PS2_TEX_WATCH=1: the HD index (PS2_TEX_OVERRIDES=<folder>) is read again every 120 frames when it has grown, and the textures in its new
++// lines are used from the next draw on (an upscaler working while the game runs appends them: each line after its .png is written). Only
++// whole lines are read; a key already indexed gets the new file as another candidate (the first one changed against its index line wins).
++std::string g_tex_watch_path;
++std::uint64_t g_tex_watch_read = 0;  // bytes of the index taken so far
++bool g_tex_watch = false;
++
++std::size_t add_tex_index_lines(const std::string &text, const std::filesystem::path &base_dir) {
++    std::size_t count = 0, at = 0;
++    while (at < text.size()) {
++        std::size_t end = text.find('\n', at);
++        if (end == std::string::npos) end = text.size();
++        const std::string line = text.substr(at, end - at);
++        at = end + 1;
++        if (line.empty() || line[0] == '#') continue;
++        unsigned long long key = 0, mtime_ns = 0, fsize = 0;
++        unsigned int w = 0, h = 0;
++        char rel_buf[1024] = {};
++        if (std::sscanf(line.c_str(), "%llx\t%u\t%u\t%llu\t%llu\t%1023[^\r\n]", &key, &w, &h, &mtime_ns, &fsize, rel_buf) != 6) continue;
++        TexIndexEntry &e = g_tex_index[static_cast<std::uint64_t>(key)];
++        const std::string path = os::utf8(base_dir / os::path(rel_buf));
++        bool known = false;
++        for (const TexCandidateFile &f : e.files) known |= f.png_path == path;
++        if (known) continue;
++        e.orig_w = w;
++        e.orig_h = h;
++        e.files.insert(e.files.begin(), {path, mtime_ns, fsize});  // before a 1x dump the game wrote this run
++        if (e.active_path.empty()) e.active_path = path;
++        if (e.tracked) check_tex_entry_stat(e);
++        note_tex_size_in_index(w, h);
++        ++count;
++    }
++    return count;
++}
++
++void watch_tex_index() {
++    if (!g_tex_watch || g_tex_watch_path.empty() || frame_count() % 120 != 60) return;
++    std::error_code ec;
++    const std::filesystem::path p = os::path(g_tex_watch_path);
++    const std::uint64_t size = std::filesystem::is_regular_file(p, ec) ? std::filesystem::file_size(p, ec) : 0;
++    if (ec || size <= g_tex_watch_read) return;
++    std::ifstream f(p, std::ios::binary);
++    if (!f) return;
++    f.seekg(static_cast<std::streamoff>(g_tex_watch_read));
++    std::string text(static_cast<std::size_t>(size - g_tex_watch_read), '\0');
++    f.read(text.data(), static_cast<std::streamsize>(text.size()));
++    text.resize(static_cast<std::size_t>(f.gcount()));
++    const std::size_t last = text.rfind('\n');
++    if (last == std::string::npos) return;
++    text.resize(last + 1);
++    g_tex_watch_read += text.size();
++    const std::size_t added = add_tex_index_lines(text, p.parent_path());
++    if (!added) return;
++    if (!g_tex_overrides_enabled) {
++        g_tex_overrides_enabled = true;
++        if (g_state_vram_1x.size() < kMemorySize) g_state_vram_1x.assign(kMemorySize, 0);
++        if (g_dump_clut.size() < kClutSlots) g_dump_clut.assign(kClutSlots, {});
++    }
++    std::fprintf(stderr, "[gpu] %zu new HD textures from %s, used from now on\n", added, g_tex_watch_path.c_str());
++}
++
+ void poll_tex_overrides_frame() {
++    watch_tex_index();
+     if (!g_tex_overrides_enabled || !g_tex_hot_reload || g_tracked_tex_keys.empty() || frame_count() % 120 != 0) return;
+     for (std::uint64_t key : g_tracked_tex_keys) {
+         auto it = g_tex_index.find(key);
+@@ -2146,6 +2208,11 @@ void load_tex_index_file(const std::filesystem::path &tsv_path) {
+             ++count;
+         }
+     }
++    if (g_tex_watch && g_tex_watch_path == os::utf8(tsv_path)) {
++        std::error_code ec;
++        g_tex_watch_read = std::filesystem::file_size(tsv_path, ec);
++        if (ec) g_tex_watch_read = 0;
++    }
+     if (count > 0) {
+         g_tex_overrides_enabled = true;
+         if (g_state_vram_1x.size() < kMemorySize) g_state_vram_1x.assign(kMemorySize, 0);
+@@ -2216,6 +2283,12 @@ void init_tex_overrides() {
+         std::filesystem::path p = os::path(opt);
+         std::error_code ec;
+         if (std::filesystem::is_directory(p, ec)) p /= "textures_index.tsv";
++        g_tex_watch = os::env("PS2_TEX_WATCH") == "1";
++        g_tex_watch_read = 0;
++        if (g_tex_watch) {
++            g_tex_watch_path = os::utf8(p);
++            std::fprintf(stderr, "[gpu] watching %s for new HD textures (PS2_TEX_WATCH)\n", g_tex_watch_path.c_str());
++        }
+         if (std::filesystem::is_regular_file(p, ec)) {
+             load_tex_index_file(p);
+             return;

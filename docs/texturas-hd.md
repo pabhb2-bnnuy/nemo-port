@@ -5,10 +5,16 @@ el suyo a partir de su propio disco, con un par de órdenes.
 
 ## Para jugar con texturas HD
 
+No hay que hacer nada aparte: `scripts/install.sh` ya genera el paquete. Por separado:
+
 ```sh
-scripts/textures.sh all    # una vez: ~2 minutos con una GPU moderna
+scripts/textures.sh all    # ~2 minutos con una GPU moderna
 scripts/play.sh            # carga el paquete solo
 ```
+
+Nadie tiene que grabar ni jugar nada para esto: los tours ya vienen en el repo (los graba quien
+mantiene el proyecto, ver más abajo). Se reproducen con `PS2_EE_LIVE=1`: el código que un build
+recién hecho aún no conoce se traduce al vuelo, como en la ventana.
 
 `textures.sh all` hace tres cosas:
 
@@ -21,9 +27,11 @@ scripts/play.sh            # carga el paquete solo
    `../nemo-work/textures/hd/`.
 3. `play.sh` encuentra el paquete y lo carga.
 
-Además, **mientras juegas se vuelcan las texturas que aún no tienes** (las de zonas que los
-tours no cubren). De vez en cuando, ejecuta `scripts/textures.sh upscale` para añadirlas al
-paquete: solo procesa las nuevas.
+Además, **mientras juegas, las texturas que aún no tienes pasan a HD solas**: las de zonas que
+los tours no cubren. `play.sh` las vuelca y las reescala en segundo plano con prioridad baja,
+y el juego las usa en cuanto están, sin reiniciar. Cada textura se ve con su resolución
+original solo unos segundos, una vez (registro en `../nemo-work/textures/live-upscale.log`).
+Si una textura no tiene versión HD, el juego usa la original: nunca falta nada.
 
 ### Requisitos
 
@@ -39,6 +47,7 @@ paquete: solo procesa las nuevas.
 | `NEMO_TEX_VRAM_MB` | `512` | Memoria de vídeo para las texturas HD. Un nivel x4 ocupa ~200 MB |
 | `NEMO_TEX_DUMP` | `1` | `0` = no volcar texturas al jugar |
 | `NEMO_TEX_HD` | `1` | `0` = jugar con las texturas originales |
+| `NEMO_TEX_LIVE` | `1` | `0` = no reescalar en segundo plano mientras juegas |
 
 Tras cambiar el modelo o la escala: `scripts/textures.sh redo`.
 
@@ -58,6 +67,11 @@ Tras cambiar el modelo o la escala: `scripts/textures.sh redo`.
   [`0002-tex-override-budget`](../tool-patches/ps2-native-recomp/0002-tex-override-budget.patch)
   lo hace configurable (`PS2_TEX_OVERRIDE_MB`). En el primer nivel: 1119 cargas para 492
   texturas con 112 MB, 492 cargas con 512 MB.
+- El runtime leía el índice HD solo al arrancar. El parche
+  [`0005-tex-watch-index`](../tool-patches/ps2-native-recomp/0005-tex-watch-index.patch)
+  (`PS2_TEX_WATCH=1`) lo vuelve a leer cada 2 segundos si ha crecido, y usa las texturas nuevas
+  desde el siguiente dibujo. Probado con el tour 00 desde un paquete vacío: se añadieron 254
+  texturas a mitad de partida y se cargaron 226, las que salieron en pantalla después.
 
 ## Para mantenedores: grabar tours
 

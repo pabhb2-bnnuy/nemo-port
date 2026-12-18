@@ -11,8 +11,20 @@ se compila como un programa nativo, sin emulador.
 ## Objetivos
 
 1. Jugar el juego completo de forma nativa en Linux.
-2. Mejoras: más resolución, 60 fps, 16:9.
-3. Mantenerlo gestionable: builds reproducibles, cambios documentados y versionados.
+2. Mejoras: más resolución, 16:9, texturas HD con IA, movimiento suave a la frecuencia de tu
+   pantalla (120, 144, 180 Hz…).
+3. Fácil para cualquiera: una orden con tu ISO y a jugar; nadie tiene que grabar ni ajustar nada.
+4. Mantenerlo gestionable: builds reproducibles, cambios documentados y versionados.
+
+## Qué tienes al instalarlo
+
+- El juego nativo a 1080p (o hasta 4x) y en 16:9, a 60 imágenes por segundo.
+- Texturas HD generadas con IA desde tu propio disco. Las que falten pasan a HD solas mientras
+  juegas, en unos segundos.
+- **Smooth motion** (menú F1): imágenes intermedias generadas a la frecuencia de tu pantalla; el
+  juego sigue a su ritmo, nada va más rápido.
+- Arreglos sobre el original: sin estela al moverse rápido, el pez de los menús ya no se queda
+  en pantalla con el 16:9, y la diagonal del teclado va igual de rápida que con mando.
 
 ## Cómo funciona
 
@@ -23,8 +35,8 @@ una carpeta de trabajo **fuera del repo** (por defecto `../nemo-work`).
 
 ```
 nemo-port/                 ← este repo (público)
-├── scripts/               setup, build y configuración
-├── patches/               parches .pnach propios (60 fps, 16:9…)
+├── scripts/               install, play y el resto de pasos; config.sh con los ajustes
+├── patches/               parches .pnach propios (arreglos del juego)
 ├── tool-patches/          arreglos a ps2-native-recomp pendientes de entrar upstream
 ├── tools/                 reescalado de texturas con IA
 ├── tours/                 grabaciones de mandos para volcar las texturas automáticamente
@@ -47,16 +59,17 @@ sudo pacman -S --needed git clang libc++ libc++abi cmake ninja python python-pil
 
 ## Uso
 
+Una sola orden lo prepara todo: descarga y compila la herramienta, traduce y compila el juego
+desde tu ISO y genera las texturas HD. La primera vez tarda un buen rato; no hay que jugar ni
+grabar nada.
+
 ```sh
-# 1. Descarga y compila la herramienta (una vez, o al cambiar el commit fijado)
-scripts/setup.sh
-
-# 2. Traduce y compila el juego (la ISO por defecto es ./nemo.iso)
-NEMO_ISO=/ruta/a/nemo.iso scripts/build.sh
-
-# 3. Opcional: genera tu paquete de texturas HD (~2 min, ver docs/texturas-hd.md)
-scripts/textures.sh all
+scripts/install.sh /ruta/a/nemo.iso
 ```
+
+Para actualizar tras un `git pull`, `scripts/install.sh` otra vez (recuerda la ISO; las texturas
+ya hechas no se repiten). Los pasos por separado siguen ahí: `scripts/setup.sh`,
+`scripts/build.sh` y `scripts/textures.sh all` (ver [docs/texturas-hd.md](docs/texturas-hd.md)).
 
 Para jugar:
 
@@ -91,7 +104,9 @@ Ver [docs/estado.md](docs/estado.md).
 - [docs/analisis-elf.md](docs/analisis-elf.md): análisis del ejecutable y del disco.
 - [docs/herramientas.md](docs/herramientas.md): recompiladores de PS2 existentes y por qué usamos este.
 - [docs/estado.md](docs/estado.md): qué funciona y qué no.
-- [docs/texturas-hd.md](docs/texturas-hd.md): texturas HD con IA y cómo grabar tours.
+- [docs/texturas-hd.md](docs/texturas-hd.md): texturas HD con IA y, para mantenedores, cómo grabar tours.
+- [tool-patches/README.md](tool-patches/README.md): los cambios a ps2-native-recomp.
+- [patches/README.md](patches/README.md): los arreglos al juego.
 
 ## Licencia
 

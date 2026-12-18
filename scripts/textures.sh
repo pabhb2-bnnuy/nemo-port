@@ -65,7 +65,9 @@ dump() {
   for t in "${tours[@]}"; do
     local tmp; tmp="$(mktemp -d)"
     echo "== $(basename "$t")"
-    (cd "$RECOMP_DIR" && PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$RECOMP_DIR/build/native-$GAME_NAME/ps2run" "${base[@]}" \
+    # PS2_EE_LIVE: código que el build aún no tiene se traduce al vuelo, como en la ventana (sin
+    # ventana el runtime se pararía en él; un build recién hecho no conoce todo el código).
+    (cd "$RECOMP_DIR" && PS2_EE_LIVE=1 PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$RECOMP_DIR/build/native-$GAME_NAME/ps2run" "${base[@]}" \
         --memcard "$tmp/card.ps2" --quick-dir "$tmp" --replay "$t" --replay-continue > "$tmp/log" 2>&1) || true
     if grep -q 'same to the end' "$tmp/log"; then
       echo "   igual hasta el final"
