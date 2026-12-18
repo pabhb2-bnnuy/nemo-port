@@ -54,13 +54,23 @@ NEMO_ISO=/ruta/a/nemo.iso scripts/build.sh
 Para jugar:
 
 ```sh
-cd ../nemo-work/ps2-native-recomp
-build/native-nemo/ps2run --disc games/nemo/disc.iso --window --game-dir games/nemo --memcard games/nemo/nemo.ps2
+scripts/play.sh                  # resolución original
+scripts/play.sh 2                # el doble de resolución (1 a 8)
+scripts/play.sh 2 --fullscreen   # lo que vaya detrás se pasa a ps2run
 ```
 
-Al jugar:
-- `PS2_SCALE=2` duplica la resolución.
-- **F1** abre el menú rápido, **F11** pone pantalla completa, **F5**/**F8** guardan y cargan estado.
+Controles:
+
+| Tecla | Qué hace |
+|---|---|
+| **W A S D** | Stick izquierdo |
+| **Esc** | Start |
+| **Espacio**, **E**, **Q**, **F**, **Shift** y botones del ratón | Botones del juego |
+| **F1** | Menú rápido: muestra y cambia las teclas |
+| **F11** | Pantalla completa |
+| **F5** / **F8** | Guardar / cargar estado |
+
+Un mando funciona también; conéctalo antes de arrancar.
 
 ## Estado
 
