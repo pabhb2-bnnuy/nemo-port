@@ -9,5 +9,11 @@ proyecto; los usuarios no tienen que grabar nada. Ver [docs/texturas-hd.md](../d
 |---|---|---|
 | `00-intro-nivel-1.inputs` | Logos, vídeo de introducción, menú y comienzo del primer nivel (mandos generados por script) | 8400 |
 
+Los tours `nivel-NN-nombre.inputs` (de `scripts/tour.sh nivel N`) empiezan con todos los
+niveles abiertos por [`niveles-abiertos.patches`](niveles-abiertos.patches). Ese fichero tiene
+una línea por nivel en el formato de parches del runtime: `1` (cada imagen), la dirección del
+byte de progreso del nivel (`0x438CAA` + 12 × nivel), `1` byte y el valor `1`
+(«desbloqueado»). No contiene nada del juego.
+
 Grabados con el build de `scripts/config.sh` (ps2-native-recomp `041bc89` + `tool-patches/`,
 16:9 activado).

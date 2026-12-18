@@ -79,9 +79,24 @@ Cuantos más tours, más completo sale el paquete para todos. Un tour es una gra
 mandos desde el encendido (sin rutas ni datos personales: `tour.sh` los limpia).
 
 ```sh
-scripts/tour.sh record 01-nivel-2    # juegas en una ventana y cierras al terminar
+scripts/tour.sh nivel 5              # tour del nivel 5 (Catch Dory) con todos los niveles abiertos
+scripts/tour.sh record NOMBRE        # tour libre desde el encendido
 scripts/tour.sh verify               # comprueba que todos se reproducen igual
 ```
+
+**Un tour por nivel.** `tour.sh nivel N` abre todos los niveles y guarda el tour como
+`tours/nivel-NN-nombre.inputs`. Para abrirlos escribe en cada imagen el bit «desbloqueado» de
+los 18 niveles ([`tours/niveles-abiertos.patches`](../tours/niveles-abiertos.patches)). En la
+ventana: New Game, → hasta el nivel, ✕ Play, y juegas un par de minutos por zonas distintas.
+Para recorrer los 18 niveles basta con unos 40 minutos. Los tours `nivel-*` se reproducen
+siempre con esos parches (`tour.sh` y `textures.sh` lo hacen solos). Sin ellos el juego va por
+otro camino desde la imagen 15.
+
+Los trucos del propio juego no sirven para esto. Hay cuatro códigos guardados como texto en el
+ejecutable (`t` △, `s` □, `o` ○): Open Levels (△△△□□○□△○□△□△□△○△△), Invincibility, Credits y
+Reward. Solo marcan el truco como escrito; luego hay que activarlo en una fila de un menú que no
+hemos encontrado. Además, la selección de nivel solo deja pasar a los niveles que la partida
+tiene desbloqueados.
 
 Reglas:
 

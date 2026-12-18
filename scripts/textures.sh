@@ -63,11 +63,13 @@ dump() {
   local before; before=$(count "$NEMO_TEX_DUMP_DIR")
   local failed=0
   for t in "${tours[@]}"; do
-    local tmp; tmp="$(mktemp -d)"
+    local tmp extra=(); tmp="$(mktemp -d)"
     echo "== $(basename "$t")"
+    # Los tours nivel-* se grabaron con todos los niveles abiertos (scripts/tour.sh nivel N).
+    case "$(basename "$t")" in nivel-*) extra=(--patches "$repo/tours/niveles-abiertos.patches") ;; esac
     # PS2_EE_LIVE: código que el build aún no tiene se traduce al vuelo, como en la ventana (sin
     # ventana el runtime se pararía en él; un build recién hecho no conoce todo el código).
-    (cd "$RECOMP_DIR" && PS2_EE_LIVE=1 PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$RECOMP_DIR/build/native-$GAME_NAME/ps2run" "${base[@]}" \
+    (cd "$RECOMP_DIR" && PS2_EE_LIVE=1 PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$RECOMP_DIR/build/native-$GAME_NAME/ps2run" "${base[@]}" "${extra[@]}" \
         --memcard "$tmp/card.ps2" --quick-dir "$tmp" --replay "$t" --replay-continue > "$tmp/log" 2>&1) || true
     if grep -q 'same to the end' "$tmp/log"; then
       echo "   igual hasta el final"

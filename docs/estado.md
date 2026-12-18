@@ -159,15 +159,25 @@ de trabajo de siempre no se veía porque las exploraciones de días anteriores y
 esa dirección. Ahora `textures.sh` y `tour.sh` reproducen con `PS2_EE_LIVE=1`. Desde cero salen
 las 508 texturas y el tour se reproduce igual hasta el final.
 
-**Saltar a cada nivel (en curso).** Para tours cortos, uno por nivel. El ejecutable guarda cuatro
-códigos de trucos como texto (`t` = △, `s` = □, `o` = ○) en `0x4BE5A0`-`0x4BE600`. Dos muestran
-«Cheat!» en el menú principal, entre ellos el de las guías (△△△□□○□△○□△□△□△○△△), pero
-ninguno cambia la selección de nivel ni añade una opción al menú de pausa.
+**Saltar a cada nivel.** Para tours cortos, uno por nivel: `scripts/tour.sh nivel N`.
+- Los trucos del juego no sirven. Hay cuatro códigos guardados como texto en `0x4EE5A0`-`0x4EE600`
+  (`t` = △, `s` = □, `o` = ○): Open Levels, Invincibility, Credits y Reward. Escribirlos activa
+  un byte en `0x4FE080` y el aviso «Cheat!».
+- El estado real del truco está en otra variable (`$gp-0x4760` para Open Levels), y se cambia en
+  una fila de menú que no hemos encontrado. Además, la selección de nivel solo deja pasar a los
+  niveles desbloqueados.
+- El progreso de cada nivel ocupa 12 bytes a partir de `0x438CA8`, y el bit 0 del byte 2 indica
+  «desbloqueado». Escribirlo en cada imagen para los 18 niveles
+  (`tours/niveles-abiertos.patches`, el mecanismo `patch=1` de los pnach) deja que → y ← recorran
+  todos los niveles.
+- Probado: un tour de Field Trip se reproduce igual hasta el final, y sin esos parches se desvía
+  en la imagen 15.
+- La segunda página de la selección (↑) es «Bonus», con los minijuegos.
 
 ## Siguiente paso
 
-1. Saltar directamente a cada nivel (selección de nivel desbloqueada), para grabar un tour corto
-   por nivel y que el paquete HD salga completo.
+1. Grabar un tour por nivel (`scripts/tour.sh nivel 1` … `18`), para que el paquete HD salga
+   completo.
 2. Pulir Smooth motion: halos en los bordes y giros de cámara muy bruscos.
 3. Jugarlo entero e ir apuntando los fallos aquí.
 4. Enviar los arreglos de `tool-patches/` a ps2-native-recomp.
