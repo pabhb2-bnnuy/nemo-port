@@ -1,0 +1,973 @@
+Cuadros intermedios dibujados con la geometría del propio juego (120/180/240 fps)
+
+El juego avanza en pasos fijos de 1/60 s, así que no se puede hacer correr
+más rápido. Pero dibuja cada cuadro desde cero y casi en el mismo orden:
+en el nivel 2, ~95 % de las formas de un cuadro tienen una pareja en el
+anterior con el mismo estado y el mismo número de vértices. El hilo de
+dibujo retiene los mensajes de un cuadro hasta su present, los lee sin
+dibujar (gif::scan) para anotar cada vértice con una clave de su estado,
+empareja los vértices con los del cuadro anterior por tramos de la misma
+clave y vuelve a dibujar el cuadro 1, 2 o 3 veces con cada vértice
+emparejado movido parte del camino hacia donde estaba (1/2, o 1/3 y 2/3),
+y después tal cual. Los cuadros intermedios van al hilo de "Smooth
+motion", que los muestra a la frecuencia de la pantalla en lugar de
+inventarlos a partir de dos imágenes.
+
+- Los intermedios se leen del búfer que mostraba el present anterior: el
+  juego intercambia búferes en el vblank siguiente al de su dibujo.
+- Entre pasadas se restaura el estado del GS de este lado (registros,
+  caminos GIF, transferencia, cargas de CLUT); la memoria de vídeo no hace
+  falta, porque cada pasada hace las mismas subidas y dibuja los mismos
+  búferes.
+- Cualquier otro mensaje (descargas, estados, esperas) suelta antes lo
+  retenido, así el juego nunca espera por un cuadro retenido.
+- Si la GPU no terminó el cuadro anterior, ese cuadro va sin intermedios
+  y el juego no se ralentiza.
+
+keys.ini: between = 0..3 (con smooth = on). Menú F1: "Drawn between".
+PS2_GEO_FRAMES manda sobre keys.ini. PS2_GEO_LOG=<n> da estadísticas cada
+n cuadros. PS2_GEO_DUMP=<carpeta> (con PS2_THREADS=1) guarda los cuadros
+para comprobarlos sin ventana.
+
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index 8c0bc36..b880e62 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -168,6 +168,7 @@ const char *sharp_2d_word(int sharp) {
+ 
+ std::string with_sharp_2d(const std::string &file_text, int sharp) { return with_line(file_text, "sharp2d", std::string("sharp_2d = ") + sharp_2d_word(sharp)); }
+ 
++std::string with_between(const std::string &file_text, int n) { return with_line(file_text, "between", "between = " + std::to_string(n)); }
+ std::string with_smooth(const std::string &file_text, bool on) { return with_line(file_text, "smooth", std::string("smooth = ") + (on ? "on" : "off")); }
+ std::string with_widescreen(const std::string &file_text, bool on) { return with_line(file_text, "widescreen", std::string("widescreen = ") + (on ? "on" : "off")); }
+ 
+@@ -295,6 +296,12 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
+             else config.sharp_2d = found;
+             continue;
+         }
++        if (name == "between") {
++            const std::string v = squash(value);
++            if (v.size() == 1 && v[0] >= '0' && v[0] <= '3') config.between = v[0] - '0';
++            else bad("between is 0, 1, 2 or 3, ignored");
++            continue;
++        }
+         if (name == "smooth") {
+             const std::string v = squash(value);
+             if (v == "on" || v == "1") config.smooth = 1;
+@@ -422,7 +429,13 @@ std::string default_file_text() {
+         "\n# Smooth motion: on makes pictures between the game's and shows them at the screen's refresh rate (120, 144, 180 Hz...); the\n"
+         "# game itself keeps its pace. Costs about one picture of delay. The quick menu (F1) switches it and writes it here. PS2_FRAMEGEN\n"
+         "# (0 or 1), when it is set, wins over this line.\n"
+-        "# smooth = off\n";
++        "# smooth = off\n"
++        "\n# Pictures drawn between (with smooth motion on): 1, 2 or 3 pictures between two of the game's are drawn by the game's own\n"
++        "# draws, every shape moved part of the way, instead of being made from the two pictures (0). 1 gives 120 pictures a second, 2 gives\n"
++        "# 180, 3 gives 240: each one costs the graphics chip a whole picture more, so a lower scale may be needed (when the chip falls behind,\n"
++        "# a picture goes without them and the game keeps its pace). The quick menu (F1) switches it and writes it here. PS2_GEO_FRAMES,\n"
++        "# when it is set, wins over this line.\n"
++        "# between = 0\n";
+     return t;
+ }
+ 
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+index e0a58da..dfe2f99 100644
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -38,6 +38,7 @@ struct Config {
+     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
+     std::string pace;          // the picture pace ('30', '60', 'off', ...; ps2/pace.hpp) used at the next start, "" when the file has no 'pace' line
+     int widescreen = -1;       // the quick menu's widescreen switch: 1 on (16:9), 0 off (4:3), -1 when the file has no 'widescreen' line
++    int between = -1;          // pictures drawn between two of the game's (0 to 3), -1 when the file has no 'between' line
+     int smooth = -1;           // the quick menu's smooth motion: 1 on, 0 off, -1 when the file has no 'smooth' line
+ };
+ 
+@@ -57,6 +58,8 @@ const char *sharp_2d_word(int sharp);  // "soft", "sharp", "sharpest"
+ std::string with_widescreen(const std::string &file_text, bool on);
+ // the same for the 'smooth' line (smooth motion on / off; the quick menu writes it the moment it switches)
+ std::string with_smooth(const std::string &file_text, bool on);
++// the same for the 'between' line (0 to 3)
++std::string with_between(const std::string &file_text, int n);
+ 
+ const char *action_name(int action);  // the word used in keys.ini
+ 
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+index 3f2ec47..ccc842c 100644
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -107,12 +107,12 @@ constexpr const char *kFont[95] = {
+     "..... ..... .#... #.#.# ...#. ..... ..... .....",  // ~
+ };
+ 
+-constexpr int kEntries = 13;
++constexpr int kEntries = 14;
+ constexpr Command kCommands[kEntries] = {Command::resume,   Command::save,     Command::load,       Command::look,       Command::scale,
+-                                         Command::sharp_2d, Command::overscan, Command::widescreen, Command::smooth, Command::fullscreen, Command::keys,
++                                         Command::sharp_2d, Command::overscan, Command::widescreen, Command::smooth, Command::between, Command::fullscreen, Command::keys,
+                                          Command::change_keys, Command::quit};
+ // the program's key for the same thing, shown dim at the right end of the entry
+-constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "", "F11", "", "", ""};
++constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "", "", "F11", "", "", ""};
+ constexpr int kVisibleRows = 11;  // lines of the keys page shown at once; the page scrolls
+ constexpr int kKeysPageChars = 58;
+ 
+@@ -167,6 +167,11 @@ std::string entry_text(int i, const Values &v, bool quit_armed) {
+     case Command::smooth:
+         if (!v.smooth_available) return "Smooth motion: needs the WebGPU window";
+         return std::string("Smooth motion:  < ") + (v.smooth ? "on (screen rate)" : "off (60 fps)") + " >";
++    case Command::between: {
++        if (!v.smooth_available) return "Drawn between: needs the WebGPU window";
++        static const char *const kBetween[] = {"off (made)", "1 (120 fps)", "2 (180 fps)", "3 (240 fps)"};
++        return std::string("Drawn between:  < ") + kBetween[v.between >= 0 && v.between <= 3 ? v.between : 0] + " >" + (v.smooth || !v.between ? "" : "  (smooth motion off)");
++    }
+     case Command::fullscreen: return std::string("Full screen: ") + (v.fullscreen ? "on" : "off");
+     case Command::keys: return "Show keys";
+     case Command::change_keys: return "Change keys";
+@@ -251,7 +256,7 @@ Command Menu::choose() {
+ Command Menu::side() const {
+     if (page_ == Page::keys) return Command::none;
+     const Command c = kCommands[selected_];
+-    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::overscan || c == Command::widescreen || c == Command::smooth ||
++    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::overscan || c == Command::widescreen || c == Command::smooth || c == Command::between ||
+                    c == Command::fullscreen
+                ? c
+                : Command::none;
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+index c3abf2f..56e1add 100644
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -13,7 +13,7 @@
+ namespace quickmenu {
+ 
+ enum class Command {
+-    none, resume, save, load, look, scale, sharp_2d, overscan, widescreen, smooth, fullscreen, keys, quit,
++    none, resume, save, load, look, scale, sharp_2d, overscan, widescreen, smooth, between, fullscreen, keys, quit,
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     key_defaults   // keys page: put back the default keys (asked once, like Quit)
+@@ -30,6 +30,7 @@ struct Values {
+     int overscan = 0;           // overscan crop preset (0 off, 1 3%, 2 5%, 3 7%, 4 10%)
+     bool widescreen = false;    // 16:9 picture (and the game's widescreen patch words, when the run has them)
+     bool widescreen_built = false;  // the 16:9 picture is built into the game (its patch): the row cannot switch it
++    int between = 0;               // pictures drawn between two of the game's (0 to 3)
+     bool smooth = false;           // smooth motion: pictures made between the game's, at the screen's refresh rate
+     bool smooth_available = false; // the picture goes through the WebGPU window (the frame generator needs it)
+     bool fullscreen = false;
+diff --git a/host/window.cpp b/host/window.cpp
+index d51d52e..bf5db0c 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -948,6 +948,7 @@ void menu_paint(bool show_again = true) {
+ #ifdef PS2_GPU
+         v.smooth_available = g_gpu_present;
+         v.smooth = g_gpu_present && ps2::gs::gpu::framegen();
++        v.between = ps2::gs::gpu::between();
+ #endif
+         if (g_menu.on_keys_page()) {
+             for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
+@@ -1180,6 +1181,25 @@ void menu_command(quickmenu::Command c, int step) {
+         rewrite_keys_file([on](const std::string &t) { return keymap::with_smooth(t, on); }, "smooth motion setting");
+ #else
+         set_notice("Smooth motion needs the WebGPU window");
++#endif
++        break;
++    }
++    case Command::between: {
++#ifdef PS2_GPU
++        if (!g_gpu_present) {
++            set_notice("Drawn between needs the WebGPU window");
++            break;
++        }
++        const int n = (ps2::gs::gpu::between() + step + 4) % 4;
++        ps2::gs::gpu::set_between(n);
++        g_keys.between = n;
++        static const char *const kNotice[] = {"Drawn between off: smooth motion makes the pictures between", "1 picture drawn between: 120 a second",
++                                              "2 pictures drawn between: 180 a second", "3 pictures drawn between: 240 a second"};
++        set_notice(std::string(kNotice[n]) + (n && !ps2::gs::gpu::framegen() ? " (with smooth motion on)" : ""));
++        std::fprintf(stderr, "[menu] pictures drawn between: %d\n", n);
++        rewrite_keys_file([n](const std::string &t) { return keymap::with_between(t, n); }, "pictures drawn between setting");
++#else
++        set_notice("Drawn between needs the WebGPU window");
+ #endif
+         break;
+     }
+@@ -2184,6 +2204,8 @@ int run_window(const std::function<int()> &emulate) {
+         const bool on = env && *env ? std::string(env) != "0" : g_keys.smooth == 1;
+         if (on) ps2::gs::gpu::set_framegen(true);
+         if (on) std::fprintf(stderr, "[window] smooth motion on (%s)\n", env && *env ? "PS2_FRAMEGEN" : g_keys_path.c_str());
++        const char *geo = std::getenv("PS2_GEO_FRAMES");
++        if (!(geo && *geo) && g_keys.between >= 0) ps2::gs::gpu::set_between(g_keys.between);
+     }
+ #endif
+     if (!g_gpu_present && !create_renderer()) return 1;
+diff --git a/runtime/src/gs/geo.inc b/runtime/src/gs/geo.inc
+new file mode 100644
+index 0000000..520e381
+--- /dev/null
++++ b/runtime/src/gs/geo.inc
+@@ -0,0 +1,368 @@
++// Geometry frames: real pictures between two of the game's, for screens faster than 60 Hz (PS2_GEO_FRAMES=<n>, with smooth motion on).
++// Included by gs.cpp, inside ps2::gs.
++//
++// The game moves on in fixed steps of a field and draws each picture from scratch, in nearly the same order every time: of a level's
++// ~35,000 shapes a picture, about 95 % have a shape in the picture before with the same state, in the same place in the order, made of
++// the same number of vertices (measured on the second level, swimming and turning the camera). So the picture between two of the game's
++// can be drawn by the game's own draws: the drawing thread holds back a picture's messages until its present, reads them once without
++// drawing (gif::scan) to note every vertex and the state it is drawn with, pairs the vertices with the last picture's run by run (a run:
++// the vertices in a row drawn with the same state), and then draws the picture `n` times with every paired vertex moved back towards
++// where it was in the picture before (at 1/(n+1), 2/(n+1), ...), each time handing the result to the frame generator's thread, before
++// drawing it as it is and presenting it. A vertex without a pair (a run whose count changed: a model cut at the screen's edge, a
++// particle that came or went) is drawn where the new picture has it.
++//
++// Between the passes the drawing state of this file's side (the GS registers, the GIF paths, the image transfer, the CLUT loads) is
++// put back as it was; the picture memory is not: every pass makes the same uploads and draws the same buffers, and a game that draws its
++// pictures from scratch leaves nothing in them that the next pass reads. Any message but packets, vblanks and the present (a download,
++// a save state, a wait for the chip) first draws what is held as it is, so the game never waits on a picture held back.
++namespace geo {
++
++const Delta *g_delta = nullptr;
++std::uint32_t g_index = 0, g_count = 0;
++float g_weight = 0.0f;
++
++void adjust(Vertex &v) {
++    const std::uint32_t i = g_index++;
++    if (i >= g_count) return;
++    const Delta &d = g_delta[i];
++    if (d.dx == kNone) return;
++    const float w = g_weight;
++    v.x = static_cast<std::uint32_t>(std::clamp<std::int64_t>(static_cast<std::int64_t>(v.x) + std::lround(static_cast<float>(d.dx) * w), 0, 0xFFFF));
++    v.y = static_cast<std::uint32_t>(std::clamp<std::int64_t>(static_cast<std::int64_t>(v.y) + std::lround(static_cast<float>(d.dy) * w), 0, 0xFFFF));
++    v.z = static_cast<std::uint32_t>(std::clamp<std::int64_t>(static_cast<std::int64_t>(v.z) + std::llround(static_cast<double>(d.dz) * w), 0, 0xFFFFFFFFll));
++}
++
++struct Vert {
++    std::uint64_t key;
++    std::int32_t x, y;  // relative to the context's XYOFFSET (it moves with the buffer drawn into)
++    std::uint32_t z;
++};
++
++// The vertices of one picture, in the order the GS gets them, with a key for the state each is drawn with: the primitive's kind and
++// attributes and the context's registers, without the addresses that change from picture to picture (the buffer drawn into, the
++// texture and CLUT pages, which some games turn round).
++struct Recorder final : gif::Scan {
++    std::vector<Vert> &out;
++    std::uint64_t prim, prmode, prmodecont;
++    Context ctx[2];
++    std::uint64_t key = 0;
++    bool fresh = false;
++
++    explicit Recorder(std::vector<Vert> &o) : out(o), prim(g_state.prim), prmode(g_state.prmode), prmodecont(g_state.prmodecont) {
++        ctx[0] = g_state.ctx[0];
++        ctx[1] = g_state.ctx[1];
++    }
++    static std::uint64_t mix(std::uint64_t h, std::uint64_t v) { return (h ^ v) * 0x100000001B3ull + (h >> 29); }
++    const Context &context() const {
++        const std::uint64_t attr = (prmodecont & 1u) ? prim : prmode;
++        return ctx[(attr >> 9) & 1u];
++    }
++    void make_key() {
++        const std::uint64_t attr = (prmodecont & 1u) ? prim : prmode;
++        const Context &c = ctx[(attr >> 9) & 1u];
++        std::uint64_t h = 0xCBF29CE484222325ull;
++        h = mix(h, (prim & 7u) | (attr & 0x7F8u));
++        h = mix(h, c.tex0 & ~(0x3FFFull | (0x3FFFull << 37)));
++        h = mix(h, c.frame & ~0x1FFull);
++        h = mix(h, c.zbuf);
++        h = mix(h, c.alpha);
++        h = mix(h, c.test);
++        h = mix(h, c.tex1);
++        h = mix(h, c.clamp);
++        key = h;
++        fresh = true;
++    }
++    void vertex(std::uint64_t value, bool f) {
++        if (!fresh) make_key();
++        const Context &c = context();
++        const std::int32_t ox = static_cast<std::int32_t>(c.xyoffset & 0xFFFFu), oy = static_cast<std::int32_t>((c.xyoffset >> 32) & 0xFFFFu);
++        out.push_back({key, static_cast<std::int32_t>(value & 0xFFFFu) - ox, static_cast<std::int32_t>((value >> 16) & 0xFFFFu) - oy,
++                       f ? static_cast<std::uint32_t>(value >> 32) & 0xFFFFFFu : static_cast<std::uint32_t>(value >> 32)});
++    }
++    void write(std::uint32_t reg, std::uint64_t value) override {
++        switch (reg) {
++        case 0x00: prim = value; break;
++        case 0x04: case 0x0C: vertex(value, true); return;
++        case 0x05: case 0x0D: vertex(value, false); return;
++        case 0x06: case 0x07: ctx[reg - 0x06].tex0 = value; break;
++        case 0x08: case 0x09: ctx[reg - 0x08].clamp = value; break;
++        case 0x14: case 0x15: ctx[reg - 0x14].tex1 = value; break;
++        case 0x16: case 0x17: {
++            const std::uint64_t mask = 0xFFFFFFE0'03F00000ull;
++            ctx[reg - 0x16].tex0 = (ctx[reg - 0x16].tex0 & ~mask) | (value & mask);
++            break;
++        }
++        case 0x18: case 0x19: ctx[reg - 0x18].xyoffset = value; return;  // not in the key
++        case 0x1A: prmodecont = value; break;
++        case 0x1B: prmode = value; break;
++        case 0x42: case 0x43: ctx[reg - 0x42].alpha = value; break;
++        case 0x47: case 0x48: ctx[reg - 0x47].test = value; break;
++        case 0x4C: case 0x4D: ctx[reg - 0x4C].frame = value; break;
++        case 0x4E: case 0x4F: ctx[reg - 0x4E].zbuf = value; break;
++        default: return;
++        }
++        fresh = false;
++    }
++};
++
++struct Run {
++    std::uint64_t key;
++    std::uint32_t start, count;
++};
++
++void runs_of(const std::vector<Vert> &v, std::vector<Run> &out) {
++    out.clear();
++    for (std::uint32_t i = 0; i < v.size(); ++i) {
++        if (out.empty() || out.back().key != v[i].key) out.push_back({v[i].key, i, 0});
++        ++out.back().count;
++    }
++}
++
++struct Stats {
++    std::uint64_t frames = 0, between = 0, vertices = 0, paired = 0, far = 0, mismatched = 0, unread = 0, behind = 0;
++    double scan_ms = 0, between_ms = 0, real_ms = 0;
++} g_stats;
++
++// The deltas that move each vertex of `cur` to its pair in `prev` (kNone: no pair). False when too few pair (a cut, a load).
++bool pair(const std::vector<Vert> &prev, const std::vector<Vert> &cur, std::vector<Delta> &out) {
++    static std::vector<Run> ra, rb;
++    runs_of(prev, ra);
++    runs_of(cur, rb);
++    out.assign(cur.size(), Delta{kNone, 0, 0});
++    static const std::int32_t kFar = [] { const int v = std::atoi(os::env("PS2_GEO_FAR").c_str()); return (v > 0 ? v : 4096) * 16; }();  // PS2_GEO_FAR=<pixels>: a run that moved more in a field is a jump, not a motion (off by default: unpaired runs beside paired ones open cracks)
++    constexpr std::size_t kReach = 64;      // runs looked ahead in the picture before for one with the same key
++    std::size_t ia = 0;
++    std::uint64_t paired = 0;
++    for (const Run &b : rb) {
++        std::size_t found = ra.size();
++        for (std::size_t k = ia; k < ra.size() && k < ia + kReach; ++k)
++            if (ra[k].key == b.key) {
++                found = k;
++                break;
++            }
++        if (found == ra.size()) continue;
++        ia = found + 1;
++        const Run &a = ra[found];
++        if (a.count != b.count) continue;
++        bool far = false;
++        for (std::uint32_t k = 0; k < b.count && !far; ++k) {
++            const Vert &p = prev[a.start + k], &c = cur[b.start + k];
++            far = std::abs(p.x - c.x) > kFar || std::abs(p.y - c.y) > kFar;
++        }
++        if (far) {
++            g_stats.far += b.count;
++            continue;
++        }
++        for (std::uint32_t k = 0; k < b.count; ++k) {
++            const Vert &p = prev[a.start + k], &c = cur[b.start + k];
++            out[b.start + k] = Delta{p.x - c.x, p.y - c.y, static_cast<std::int64_t>(p.z) - static_cast<std::int64_t>(c.z)};
++        }
++        paired += b.count;
++    }
++    g_stats.vertices += cur.size();
++    g_stats.paired += paired;
++    return !cur.empty() && paired * 2 >= cur.size();
++}
++
++// The messages of the picture under way, held back until its present
++struct Held {
++    queue::Header h;
++    std::size_t at;
++};
++std::vector<Held> g_held;
++std::vector<std::uint8_t> g_bytes;
++std::vector<Vert> g_prev, g_cur;
++bool g_have_prev = false;
++std::vector<Delta> g_deltas;
++DisplayRegs g_last_regs{};
++bool g_have_regs = false;
++
++int wanted() {  // pictures between two of the game's (1: 120 Hz, 2: 180 Hz, 3: 240 Hz): PS2_GEO_FRAMES, keys.ini 'between', the quick menu
++#ifdef PS2_GPU
++    return gpu::between();
++#else
++    return 0;
++#endif
++}
++
++int steps() {
++#ifdef PS2_GPU
++    static int told = -1;
++    static const bool dumping = !os::env("PS2_GEO_DUMP").empty();  // a run without a window: the pictures go to files (dump below)
++    const int n = wanted() && gpu_on() && (gpu::framegen() || dumping) ? wanted() : 0;
++    if (n != told) {
++        told = n;
++        gpu::set_framegen_geo(n);
++        if (n) std::fprintf(stderr, "[geo] on: %d picture(s) drawn between two of the game's\n", n);
++        g_have_prev = false;
++    }
++    return n;
++#else
++    return 0;
++#endif
++}
++
++bool holding() { return !g_held.empty(); }
++
++void hold(const queue::Header &h, const std::uint8_t *payload) {
++    g_held.push_back({h, g_bytes.size()});
++    g_bytes.insert(g_bytes.end(), payload, payload + h.bytes);
++}
++
++void run(const Held &m, bool real) {
++    const std::uint8_t *payload = g_bytes.data() + m.at;
++    switch (m.h.type) {
++    case queue::kGif: gif::render(static_cast<int>(m.h.arg0), payload, m.h.arg1); break;
++    case queue::kGifReset: gif::render_reset(); break;
++    case queue::kVblank:
++        if (real) trace::frame_start(m.h.arg0);
++#ifdef PS2_GPU
++        if (gpu_on()) gpu::flush();
++#endif
++        break;
++    default: break;
++    }
++}
++
++// Draws what is held as it is (a message that needs the drawing done came, or geometry frames went off)
++void release() {
++    for (const Held &m : g_held) run(m, true);
++    g_held.clear();
++    g_bytes.clear();
++    g_have_prev = false;
++    g_have_regs = false;
++}
++
++bool present_between(const DisplayRegs &r, float between);
++bool timing_between() { static const bool on = !os::env("PS2_GEO_SYNC").empty(); return on; }  // PS2_GEO_SYNC=1: the times include the chip
++
++// PS2_GEO_DUMP=<folder> (with PS2_GEO_DUMP_FROM=<picture> and PS2_GEO_DUMP_COUNT=<n>, 8 by default): the pictures between and the
++// game's own, as f<picture>_<k>.ppm (k = 0 for the game's), for checking without a window.
++void dump(const DisplayRegs &regs, std::uint32_t frame, int k) {
++    static const std::string folder = os::env("PS2_GEO_DUMP");
++    static const std::uint64_t from = std::strtoull(os::env("PS2_GEO_DUMP_FROM").c_str(), nullptr, 10);
++    static const std::uint64_t count = [] { const auto v = std::strtoull(os::env("PS2_GEO_DUMP_COUNT").c_str(), nullptr, 10); return v ? v : 8u; }();
++    if (folder.empty() || frame < from || frame >= from + count) return;
++    std::vector<std::uint32_t> px;
++    std::uint32_t w = 0, h = 0;
++    if (!display(regs, px, w, h)) return;
++    const std::string path = folder + "/f" + std::to_string(frame) + "_" + std::to_string(k) + ".ppm";
++    std::FILE *f = os::open(path.c_str(), "wb");
++    if (!f) return;
++    std::fprintf(f, "P6\n%u %u\n255\n", w, h);
++    std::vector<std::uint8_t> row(static_cast<std::size_t>(w) * 3);
++    for (std::uint32_t y = 0; y < h; ++y) {
++        for (std::uint32_t x = 0; x < w; ++x) {
++            const std::uint32_t c = px[static_cast<std::size_t>(y) * w + x];
++            row[x * 3] = static_cast<std::uint8_t>(c);
++            row[x * 3 + 1] = static_cast<std::uint8_t>(c >> 8);
++            row[x * 3 + 2] = static_cast<std::uint8_t>(c >> 16);
++        }
++        std::fwrite(row.data(), 1, row.size(), f);
++    }
++    std::fclose(f);
++}
++
++// The present that ended the messages held has just shown the picture drawn before them (a game swaps its buffers at the vblank after
++// the one where its drawing ended): the messages held draw the other buffer, which the next present shows. So the pictures between
++// (from the last picture held to this one) are drawn now and read from the buffer the present before this one showed, and the messages
++// are then drawn as they are, for the next present. A game that does not swap two buffers (the same buffer shown twice) gets none.
++void picture(const DisplayRegs &shown, std::uint32_t frame) {
++    const DisplayRegs regs = g_last_regs;
++    const bool swaps = g_have_regs && std::memcmp(regs.dispfb, shown.dispfb, sizeof regs.dispfb) != 0;
++    g_last_regs = shown;
++    g_have_regs = true;
++    const int n = swaps ? steps() : 0;
++    using Clock = std::chrono::steady_clock;
++    const auto ms = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
++    const auto t0 = Clock::now();
++    g_cur.clear();
++    bool readable = true;
++    {
++        Recorder rec(g_cur);
++        gif::scan_begin();
++        for (const Held &m : g_held) {
++            if (m.h.type == queue::kGif) readable = gif::scan(static_cast<int>(m.h.arg0), g_bytes.data() + m.at, m.h.arg1, rec) && readable;
++            else if (m.h.type == queue::kGifReset) gif::scan_reset();
++        }
++    }
++    ++g_stats.frames;
++    if (!readable) ++g_stats.unread;
++    const auto t1 = Clock::now();
++    g_stats.scan_ms += ms(t0, t1);
++    // The chip's pace: when it has not yet finished the picture before this one, the pictures between are left out this time, so the game
++    // keeps its speed (a higher scale costs the chip more than the pictures between can have)
++    static std::uint64_t last_mark = 0;
++    static const bool dumping = !os::env("PS2_GEO_DUMP").empty();
++    bool behind = false;
++#ifdef PS2_GPU
++    if (n && !dumping && last_mark && gpu::marks_done() < last_mark) behind = true;
++#endif
++    if (behind) ++g_stats.behind;
++    if (n && !behind && readable && g_have_prev && pair(g_prev, g_cur, g_deltas)) {
++        const State saved = g_state;
++        const Transfer transfer = g_transfer;
++        std::uint8_t carry[4];
++        std::memcpy(carry, g_carry, sizeof carry);
++        const std::size_t carried = g_carried;
++        const std::uint32_t cbp[2] = {g_clut_cbp[0], g_clut_cbp[1]};
++        gif::paths_save();
++        for (int k = 1; k <= n; ++k) {
++            const float t = static_cast<float>(k) / static_cast<float>(n + 1);
++            g_weight = 1.0f - t;
++            g_delta = g_deltas.data();
++            g_count = static_cast<std::uint32_t>(g_deltas.size());
++            g_index = 0;
++            for (const Held &m : g_held) run(m, false);
++            g_delta = nullptr;
++            if (g_index != g_count && g_stats.mismatched++ < 10)
++                std::fprintf(stderr, "[geo] the scan read %u vertices, the drawing %u: the picture's pairs are off\n", g_count, g_index);
++            present_between(regs, t);
++#ifdef PS2_GPU
++            if (timing_between() && gpu_on()) gpu::wait_idle();
++#endif
++            dump(regs, frame, k);
++            g_state = saved;
++            g_transfer = transfer;
++            std::memcpy(g_carry, carry, sizeof carry);
++            g_carried = carried;
++            g_clut_cbp[0] = cbp[0];
++            g_clut_cbp[1] = cbp[1];
++            gif::paths_restore();
++            ++g_setup_generation;
++        }
++        g_stats.between += static_cast<std::uint64_t>(n);
++    }
++    const auto t2 = Clock::now();
++    g_stats.between_ms += ms(t1, t2);
++    for (const Held &m : g_held) run(m, true);
++    g_held.clear();
++    g_bytes.clear();
++#ifdef PS2_GPU
++    static const bool timing = !os::env("PS2_GEO_SYNC").empty();
++    if (timing && gpu_on()) gpu::wait_idle();  // PS2_GEO_LOG: the times below include the chip's work
++#endif
++    g_stats.real_ms += ms(t2, Clock::now());
++#ifdef PS2_GPU
++    if (n) last_mark = gpu::mark();
++#endif
++    dump(regs, frame, 0);
++    std::swap(g_prev, g_cur);
++    g_have_prev = readable;
++    static const std::uint64_t log = std::strtoull(os::env("PS2_GEO_LOG").c_str(), nullptr, 10);  // PS2_GEO_LOG=<pictures>: a line every so many
++    if (log && g_stats.frames % log == 0) {
++        const double f = static_cast<double>(g_stats.frames);
++        std::fprintf(stderr, "[geo] a picture: reading %.2f ms, %.2f ms for the ones between, %.2f ms for itself (with the chip)\n", g_stats.scan_ms / f, g_stats.between_ms / f, g_stats.real_ms / f);
++        std::fprintf(stderr, "[geo] %llu pictures, %llu drawn between; vertices paired %.1f%% (far %.1f%%), unreadable pictures %llu\n",
++                     static_cast<unsigned long long>(g_stats.frames), static_cast<unsigned long long>(g_stats.between),
++                     g_stats.vertices ? 100.0 * static_cast<double>(g_stats.paired) / static_cast<double>(g_stats.vertices) : 0.0,
++                     g_stats.vertices ? 100.0 * static_cast<double>(g_stats.far) / static_cast<double>(g_stats.vertices) : 0.0,
++                     static_cast<unsigned long long>(g_stats.unread));
++        if (g_stats.behind)
++            std::fprintf(stderr, "[geo] %llu pictures without the ones between: the chip had not finished the picture before (a lower scale helps)\n",
++                         static_cast<unsigned long long>(g_stats.behind));
++        g_stats = Stats{};
++    }
++}
++
++}  // namespace geo
+diff --git a/runtime/src/gs/gif.cpp b/runtime/src/gs/gif.cpp
+index 446c60b..c3a80bf 100644
+--- a/runtime/src/gs/gif.cpp
++++ b/runtime/src/gs/gif.cpp
+@@ -436,6 +436,54 @@ void render(int path, const std::uint8_t *data, std::uint32_t qwc) {
+     walk(g_paths[path], data, qwc, sink);
+ }
+ 
++namespace {
++Path g_scan_paths[4], g_saved_paths[4];
++
++struct ScanSink {
++    Scan &out;
++    void tag(const Path &p, const Reg128 &q) {
++        if (((q.d[0] >> 46) & 1u) && p.flg == 0) out.write(0x00, (q.d[0] >> 47) & 0x7FFu);
++    }
++    void packed(std::uint32_t reg, const Reg128 &q) {
++        switch (reg) {
++        case 0x0: out.write(0x00, q.d[0] & 0x7FFu); break;
++        case 0x4: case 0x5: case 0xC: case 0xD: {
++            const bool adc = (q.d[1] >> 47) & 1u;
++            const bool f = reg == 0x4 || reg == 0xC;
++            const std::uint64_t z = f ? (q.w[2] >> 4) & 0xFFFFFFu : q.w[2];
++            const std::uint64_t value = (q.w[0] & 0xFFFFu) | (static_cast<std::uint64_t>(q.w[1] & 0xFFFFu) << 16) | (z << 32);
++            out.write(f ? (adc || reg == 0xC ? 0x0C : 0x04) : (adc || reg == 0xD ? 0x0D : 0x05), value);
++            break;
++        }
++        case 0x6: case 0x7: case 0x8: case 0x9: out.write(reg, q.d[0]); break;
++        case 0xE: out.write(static_cast<std::uint32_t>(q.d[1]) & 0xFFu, q.d[0]); break;
++        default: break;
++        }
++    }
++    static bool runs(std::uint64_t, std::uint32_t) { return false; }
++    void packed_run(const std::uint8_t *, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t) {}
++    void reglist(std::uint32_t reg, std::uint64_t value) {
++        if (reg != 0xBu && reg != 0xEu) out.write(reg, value);
++    }
++    void image(const std::uint8_t *, std::uint32_t) {}
++};
++}  // namespace
++
++void scan_begin() { std::copy(std::begin(g_paths), std::end(g_paths), std::begin(g_scan_paths)); }
++void scan_reset() { for (Path &p : g_scan_paths) p = Path{}; }
++bool scan(int path, const std::uint8_t *data, std::uint32_t qwc, Scan &out) {
++    if (path & kTripFlag) return false;
++    if (path & kEndPacket) {
++        g_scan_paths[path & 3].active = false;
++        return true;
++    }
++    ScanSink sink{out};
++    walk(g_scan_paths[path & 3], data, qwc, sink);
++    return true;
++}
++void paths_save() { std::copy(std::begin(g_paths), std::end(g_paths), std::begin(g_saved_paths)); }
++void paths_restore() { std::copy(std::begin(g_saved_paths), std::end(g_saved_paths), std::begin(g_paths)); }
++
+ // VU1's GIF reads a kicked packet round the data memory until a tag with EOP has had all its data, and the next XGKICK waits for
+ // that and then starts with a tag of its own (EE manual, PATH1). vu::xgkick sends at most one pass over the memory and stops before a
+ // tag whose data is more than the memory holds; when the packet has not ended by then (only a tag that is not one, such as vertex
+diff --git a/runtime/src/gs/gif.hpp b/runtime/src/gs/gif.hpp
+index b45d0c2..2fcc59d 100644
+--- a/runtime/src/gs/gif.hpp
++++ b/runtime/src/gs/gif.hpp
+@@ -23,6 +23,19 @@ void transfer_ticket(int path, const gs::TripTicket &ticket, std::uint32_t qwc);
+ void end_runaway_kick(std::uint32_t address);
+ void render(int path, const std::uint8_t *data, std::uint32_t qwc);
+ void render_reset();
++// Geometry frames (gs.cpp, geo.inc): read a frame's packets again without drawing them, on a copy of the paths' state, and hand
++// every register write (PACKED data turned into the register's own 64-bit value) to `out`. scan_begin copies the paths; scan
++// returns false for a packet it cannot read so (a depth round trip's ticket).
++struct Scan {
++    virtual void write(std::uint32_t reg, std::uint64_t value) = 0;
++    virtual ~Scan() = default;
++};
++void scan_begin();
++bool scan(int path, const std::uint8_t *data, std::uint32_t qwc, Scan &out);
++void scan_reset();
++// The paths' state, kept and put back around a frame drawn twice
++void paths_save();
++void paths_restore();
+ void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc);
+ bool busy(int path);
+ std::uint32_t read(std::uint32_t a);
+diff --git a/runtime/src/gs/gpu/framegen.inc b/runtime/src/gs/gpu/framegen.inc
+index 55752a7..a70980c 100644
+--- a/runtime/src/gs/gpu/framegen.inc
++++ b/runtime/src/gs/gpu/framegen.inc
+@@ -15,7 +15,7 @@
+ // towards. The quick menu's panel is drawn over every one, so it shows while the game waits.
+ namespace fg {
+ 
+-constexpr std::uint32_t kRing = 4;  // the newest pictures kept (the thread reads the last two or three)
++constexpr std::uint32_t kRing = 8;  // the newest pictures kept (the thread reads the last few; geometry frames push up to 4 a field)
+ constexpr double kField = 1001.0 / 60000.0;
+ 
+ constexpr const char *kShader = R"(
+@@ -246,6 +246,7 @@ struct State {
+     std::atomic<double> hz{60.0};  // the window changed size: the thread configures the swap chain again
+     std::condition_variable cv;
+     std::atomic<bool> want{false};   // switched on
++    std::atomic<int> geo{0};         // geometry frames (gs geo.inc): the pictures between are drawn by the game's own draws, not made here
+     std::atomic<bool> owner{false};  // the thread has the window (until it has given it back after being switched off)
+     WGPUBindGroupLayout layout = nullptr;
+     WGPUComputePipeline luma = nullptr, match = nullptr, filter = nullptr, warp = nullptr;
+@@ -377,7 +378,8 @@ bool ensure(std::uint32_t w, std::uint32_t h) {
+ }
+ 
+ // present(): the game's new picture (at `from` in the scratch buffer, w x h) goes into the ring, with its time.
+-void push_frame(std::uint32_t from, std::uint32_t w, std::uint32_t h) {
++// `between` >= 0: a geometry frame, that far (in fields) after the last picture of the game; it keeps the game's clock as it is.
++void push_frame(std::uint32_t from, std::uint32_t w, std::uint32_t h, float between = -1.0f) {
+     State &s = *g;
+     post::drain();  // the picture's own work is in the queue before the copy
+     {
+@@ -394,6 +396,12 @@ void push_frame(std::uint32_t from, std::uint32_t w, std::uint32_t h) {
+         // The picture's time: the fields since the last one at the TV's rate, pulled a little towards when it came (the game's
+         // thread is not exactly on time); a long gap (a pause, a load) starts the clock again.
+         const double now = clock_now();
++        if (between >= 0.0f) {
++            ++s.serial;
++            s.frames.push_back({slot, s.frames.empty() ? now : s.last_time + between * kField, s.serial});
++            while (s.frames.size() > kRing - 1) s.frames.pop_front();
++            return;
++        }
+         const std::uint64_t field = frame_count();
+         double t = now;
+         if (!s.frames.empty() && field > s.last_field) {
+@@ -459,6 +467,8 @@ void draw(WGPUTextureView target, double now) {
+     const std::size_t n = s.frames.size();
+     double gap = 1.0 / 60.0;
+     if (n >= 2) gap = std::clamp(s.frames[n - 1].time - s.frames[n - 2].time, 1.0 / 120.0, 1.0 / 20.0);
++    const bool geo = s.geo.load() > 0;
++    if (geo) gap = kField;  // a picture a field behind the game: its pictures between are already there
+     const double at = now - gap - 0.004;
+     int i = -1;
+     for (std::size_t k = 0; k < n; ++k)
+@@ -473,7 +483,8 @@ void draw(WGPUTextureView target, double now) {
+         b = &s.frames[static_cast<std::size_t>(i) + 1];
+         const double span = b->time - a->time;
+         t = static_cast<float>((at - a->time) / span);
+-        if (span > 0.1 || t < 0.03f) show = a->slot * s.words;
++        if (geo) show = a->slot * s.words;
++        else if (span > 0.1 || t < 0.03f) show = a->slot * s.words;
+         else if (t > 0.97f) show = b->slot * s.words;
+         else make = true;
+     }
+@@ -609,3 +620,22 @@ void set_framegen_rate(double hz) {
+ }
+ 
+ bool framegen() { return fg::g && fg::g->want.load(); }
++
++// The pictures drawn between two of the game's (gs geo.inc): keys.ini 'between' and the quick menu set it, PS2_GEO_FRAMES before them
++std::atomic<int> g_between{-1};
++
++int between() {
++    int v = g_between.load(std::memory_order_relaxed);
++    if (v < 0) {
++        v = std::clamp(std::atoi(os::env("PS2_GEO_FRAMES").c_str()), 0, 3);
++        g_between.store(v);
++    }
++    return v;
++}
++
++void set_between(int n) { g_between.store(std::clamp(n, 0, 3)); }
++
++void set_framegen_geo(int steps) {
++    if (!fg::g) fg::g = new fg::State;
++    fg::g->geo = steps;
++}
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index f79948e..cf14f16 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -7068,6 +7068,43 @@ bool present(const DisplaySource &src) {
+     return true;
+ }
+ 
++// Marks in the chip's queue (geometry frames, gs geo.inc): mark() puts one after the work given so far, marks_done() is the newest the
++// chip has finished (the callbacks come with the polls of each submit).
++std::atomic<std::uint64_t> g_marks_done{0};
++std::uint64_t g_marks = 0;
++
++std::uint64_t mark() {
++    post::drain();
++    const std::uint64_t id = ++g_marks;
++    WGPUQueueWorkDoneCallbackInfo cb = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
++    cb.mode = WGPUCallbackMode_AllowProcessEvents;
++    cb.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void *n, void *) {
++        const std::uint64_t v = reinterpret_cast<std::uintptr_t>(n);
++        std::uint64_t seen = g_marks_done.load();
++        while (seen < v && !g_marks_done.compare_exchange_weak(seen, v)) {}
++    };
++    cb.userdata1 = reinterpret_cast<void *>(static_cast<std::uintptr_t>(id));
++    wgpuQueueOnSubmittedWorkDone(g_queue, cb);
++    return id;
++}
++
++std::uint64_t marks_done() {
++    wgpuInstanceProcessEvents(g_instance);
++    return g_marks_done.load();
++}
++
++// Geometry frames (gs geo.inc): the picture the game's draws made just now, drawn again with its vertices moved towards the picture
++// before, goes to the frame generator `between` fields after the last one. The scratch slot is the one the next present() writes.
++bool present_between(const DisplaySource &src, float between) {
++    if (!g_surface || !fg::takes_pictures()) return false;
++    flush_all();
++    const std::uint32_t current = field_base(g_field);
++    push_display(src, current, display_params(src, current));
++    submit();
++    fg::push_frame(current, src.width * g_scale, src.height * g_scale, between);
++    return true;
++}
++
+ namespace {
+ 
+ // The overlay's shader: a triangle that covers the viewport (set to the panel's rectangle), each pixel read from the buffer.
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+index 336b5b7..984e146 100644
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -54,6 +54,9 @@ bool attach_surface(const SurfaceTarget &target);
+ void resize_surface(std::uint32_t width, std::uint32_t height);
+ bool has_surface();
+ bool present(const DisplaySource &src);
++bool present_between(const DisplaySource &src, float between);
++std::uint64_t mark();
++std::uint64_t marks_done();
+ std::uint32_t scale();
+ void set_scale(std::uint32_t s);
+ double busy_ms();
+diff --git a/runtime/src/gs/gpu/overlay.hpp b/runtime/src/gs/gpu/overlay.hpp
+index 837da68..7d53be9 100644
+--- a/runtime/src/gs/gpu/overlay.hpp
++++ b/runtime/src/gs/gpu/overlay.hpp
+@@ -18,5 +18,11 @@ void set_framegen(bool on);
+ // The refresh rate of the screen the window is on (the frame generator presents at it); 0 or less: unknown (60 is used)
+ void set_framegen_rate(double hz);
+ bool framegen();
++// Geometry frames: the frame generator shows the pictures it is given (`steps` between two of the game's), and makes none itself
++void set_framegen_geo(int steps);
++// Pictures drawn between two of the game's by its own draws, moved part of the way (0 to 3; 0: smooth motion makes them itself).
++// PS2_GEO_FRAMES sets the first value; keys.ini 'between' and the quick menu change it while the game runs.
++int between();
++void set_between(int n);
+ 
+ }  // namespace ps2::gs::gpu
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+index 9392958..0bfcf95 100644
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -7,6 +7,7 @@
+ #include "../kernel.hpp"
+ #ifdef PS2_GPU
+ #include "gpu/gpu.hpp"
++#include "gpu/overlay.hpp"
+ #endif
+ 
+ #include "ps2/hitch.hpp"
+@@ -23,6 +24,7 @@
+ #include <functional>
+ #include <mutex>
+ #include <cstdio>
++#include <cmath>
+ #include <cstdlib>
+ #include <cstring>
+ #include <vector>
+@@ -42,6 +44,18 @@ bool any();  // PS2_TRACE_DRAWS is set: kick() looks at this flag instead of cal
+ State g_state;
+ std::uint32_t g_setup_generation = 0;
+ 
++namespace geo {  // geometry frames (geo.inc): while a frame is drawn between two of the game's, each vertex is moved by its delta
++struct Delta {
++    std::int32_t dx, dy;
++    std::int64_t dz;
++};
++constexpr std::int32_t kNone = INT32_MIN;
++extern const Delta *g_delta;
++extern std::uint32_t g_index, g_count;
++extern float g_weight;
++[[gnu::noinline]] void adjust(Vertex &v);
++}
++
+ void serve_state(const void *payload);
+ 
+ namespace {
+@@ -431,9 +445,11 @@ void local_copy() {
+             write_pixel(dpsm, dbp, dbw, (dsax + x) & 0x7FFu, (dsay + y) & 0x7FFu, pixels[y * rrw + x]);
+ }
+ 
++std::uint32_t g_clut_cbp[2] = {~0u, ~0u};  // CBP0 and CBP1, the CLUT buffer's last loads (CLD 4 and 5 compare with them)
++
+ void load_clut(std::uint64_t tex0) {
+     const std::uint32_t cld = static_cast<std::uint32_t>(tex0 >> 61) & 7u;
+-    static std::uint32_t cbp0 = ~0u, cbp1 = ~0u;
++    std::uint32_t &cbp0 = g_clut_cbp[0], &cbp1 = g_clut_cbp[1];
+     const std::uint32_t cbp = static_cast<std::uint32_t>(tex0 >> 37) & 0x3FFFu;
+     const std::uint32_t before0 = cbp0, before1 = cbp1;
+     bool skipped = false;
+@@ -902,6 +918,7 @@ void transfer(const State &s, std::uint64_t dir) {
+     std::memcpy(&v.t, &tbits, 4);
+     v.u = static_cast<std::uint32_t>(s.uv) & 0x3FFFu;
+     v.v = static_cast<std::uint32_t>(s.uv >> 16) & 0x3FFFu;
++    if (geo::g_delta) [[unlikely]] geo::adjust(v);
+     kick(draw);
+ }
+ 
+@@ -1169,6 +1186,7 @@ template <bool Xyzf>
+         std::memcpy(&v.t, &tbits, 4);
+         v.u = static_cast<std::uint32_t>(s.uv) & 0x3FFFu;
+         v.v = static_cast<std::uint32_t>(s.uv >> 16) & 0x3FFFu;
++        if (geo::g_delta) [[unlikely]] geo::adjust(v);
+         kick(!adc);
+     }
+     return triplets * 3u;
+@@ -1925,23 +1943,44 @@ DisplayRegs display_regs() { return DisplayRegs{g_pmode, g_smode2, {g_dispfb[0],
+ 
+ bool present() { return present(display_regs()); }
+ 
+-bool present(const DisplayRegs &r) {
+ #ifdef PS2_GPU
+-    if (!gpu::has_surface()) return false;
++// The picture the display registers show; false when they show none (no circuit on, or a size out of range)
++static bool display_source(const DisplayRegs &r, gpu::DisplaySource &src) {
+     const int circuit = (r.pmode & 2u) ? 1 : (r.pmode & 1u) ? 0 : -1;
+-    if (circuit < 0) return true;
++    if (circuit < 0) return false;
+     const std::uint64_t fb = r.dispfb[circuit], disp = r.display[circuit];
+     const std::uint32_t magh = (static_cast<std::uint32_t>(disp >> 23) & 0xFu) + 1;
+     const std::uint32_t width = ((static_cast<std::uint32_t>(disp >> 32) & 0xFFFu) + 1) / magh, height = display_height(disp, r.smode2);
+-    if (!width || !height || width > 2048 || height > 2048) return true;
+-    const gpu::DisplaySource src{(static_cast<std::uint32_t>(fb) & 0x1FFu) * 32, static_cast<std::uint32_t>(fb >> 9) & 0x3Fu, static_cast<std::uint32_t>(fb >> 15) & 0x1Fu,
+-                                 static_cast<std::uint32_t>(fb >> 32) & 0x7FFu, static_cast<std::uint32_t>(fb >> 43) & 0x7FFu, width, height, (r.smode2 & 3u) == 3u, display_overlay(r.pmode, r.smode2, r.dispfb[0], r.display[0], r.display[1])};
++    if (!width || !height || width > 2048 || height > 2048) return false;
++    src = gpu::DisplaySource{(static_cast<std::uint32_t>(fb) & 0x1FFu) * 32, static_cast<std::uint32_t>(fb >> 9) & 0x3Fu, static_cast<std::uint32_t>(fb >> 15) & 0x1Fu,
++                             static_cast<std::uint32_t>(fb >> 32) & 0x7FFu, static_cast<std::uint32_t>(fb >> 43) & 0x7FFu, width, height, (r.smode2 & 3u) == 3u, display_overlay(r.pmode, r.smode2, r.dispfb[0], r.display[0], r.display[1])};
++    return true;
++}
++#endif
++
++bool present(const DisplayRegs &r) {
++#ifdef PS2_GPU
++    if (!gpu::has_surface()) return false;
++    gpu::DisplaySource src;
++    if (!display_source(r, src)) return true;
+     return gpu::present(src);
+ #else
+     return false;
+ #endif
+ }
+ 
++namespace geo {
++bool present_between(const DisplayRegs &r, float between) {
++#ifdef PS2_GPU
++    gpu::DisplaySource src;
++    return gpu::has_surface() && display_source(r, src) && gpu::present_between(src, between);
++#else
++    (void)r, (void)between;
++    return false;
++#endif
++}
++}
++
+ bool display(std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) { return display(display_regs(), rgba, width, height); }
+ 
+ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
+@@ -2082,6 +2121,8 @@ void post_present() {
+     for (std::uint32_t done = g_presented.load(); g_posted_presents - done > 2; done = g_presented.load()) queue::wait(g_presented, done, queue::Wait::Present);
+ }
+ 
++#include "geo.inc"
++
+ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_present, double budget_ms) {
+     queue::role() = queue::Role::Render;
+     queue::Header h;
+@@ -2109,6 +2150,14 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
+             step_cpu = hitch::thread_cpu_ms();
+             if (!cpu_at_start) cpu_at_start = step_cpu;
+         }
++        if (geo::steps()) {  // geometry frames: a picture's messages wait for its present (geo.inc)
++            if (h.type == queue::kGif || h.type == queue::kGifReset || h.type == queue::kVblank) {
++                geo::hold(h, payload);
++                queue::render().pop(h);
++                continue;
++            }
++            if (h.type != queue::kPresent && geo::holding()) geo::release();
++        } else if (geo::holding()) geo::release();
+         switch (h.type) {
+         case queue::kGif: gif::render(static_cast<int>(h.arg0), payload, h.arg1); break;
+         case queue::kGifReset: gif::render_reset(); break;
+@@ -2126,6 +2175,7 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
+             g_present_frame = h.arg0;
+             on_present(regs);
+             presented = true;
++            if (geo::holding()) geo::picture(regs, h.arg0);  // the pictures between, after the present (geo.inc)
+             break;
+         }
+         case queue::kState: serve_state(payload); break;

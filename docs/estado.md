@@ -69,7 +69,8 @@ de contadores en imágenes. Dibujar a 120 o 180 fps exige una de estas dos cosas
 
 Las dos son investigación para una fase posterior, con Ghidra sobre el motor NU2. Mientras
 tanto hay una tercera vía, en marcha desde el 18-12-2026: generar imágenes intermedias a partir
-de las ya dibujadas (ver «Movimiento suave» más abajo).
+de las ya dibujadas (ver «Movimiento suave» más abajo). Desde el 19-12-2026 hay una cuarta, que
+sí da 120/180 fps reales sin tocar el juego: ver «Imágenes intermedias dibujadas» más abajo.
 
 ## 2026-12-18: texturas HD con IA
 
@@ -224,10 +225,47 @@ de la consola, y la copia salía como un mosaico de píxeles de consola: líneas
 que aparecían y desaparecían con el movimiento. Arreglo: parche
 [`0007`](../tool-patches/ps2-native-recomp/0007-nearest-upscaled-copies.patch).
 
+## 2026-12-19: imágenes intermedias dibujadas (120/180 fps reales)
+
+Se comprobó otra vez que subir los fps de verdad no es viable parcheando el juego: el manejador
+del vblank (0x185C40) cuenta vblanks y el bucle principal (~0x20A0CC) hace una actualización por
+vblank transcurrido. Con vblanks a 120 Hz el juego va al doble de rápido; cambiando las ~226
+constantes 1/60 y 1/30 el reloj va bien pero Marlin casi no se mueve, porque la natación suma la
+velocidad por paso sin dt (0x2559E8).
+
+Lo que sí funciona: el juego dibuja cada cuadro desde cero y casi en el mismo orden. Medido en el
+nivel 2 (~30.000–38.000 primitivas por cuadro), entre dos cuadros seguidos el 99,8 % de las
+primitivas está en lotes con el mismo estado y en el mismo orden, y el ~95 % con el mismo número de
+primitivas; los vértices se mueven de mediana 0,1 px (0,75 px girando la cámara). Así que el hilo de
+dibujo puede dibujar la imagen intermedia con las propias primitivas del juego, cada vértice a
+medio camino. Parche [`0008`](../tool-patches/ps2-native-recomp/0008-geometry-frames.patch):
+
+- Retiene los mensajes de un cuadro hasta su present, los lee sin dibujar y anota cada vértice
+  con una clave de su estado (tipo de primitiva y registros del contexto, sin las direcciones que
+  rotan: búfer de destino, páginas de textura y CLUT).
+- Empareja los vértices con los del cuadro anterior por tramos de la misma clave (mismo número
+  de vértices). Los que no tienen pareja (modelos cortados en el borde, partículas que aparecen)
+  se dibujan donde los pone el cuadro nuevo.
+- Dibuja el cuadro 1–3 veces con los vértices movidos, se lo pasa al hilo de Smooth motion, y
+  luego lo dibuja tal cual. La imagen intermedia sale del búfer que mostraba el present anterior:
+  el juego intercambia búferes en el vblank siguiente al de su dibujo.
+- Si la GPU no ha terminado el cuadro anterior, ese va sin intermedias y el juego no se ralentiza.
+
+Al principio se descartaban los tramos que se movían más de 96 px, pero entonces quedaban grietas
+blancas entre tramos movidos y sin mover (el suelo); sin ese límite se empareja el ~95 % y no hay
+grietas. En la ventana, con la RX 6800 XT: 4x con 1 intermedia y 3x con 2 dan las dos 180
+imágenes por segundo en una pantalla de 180 Hz, ~98,6 % de vértices emparejados; 4x con 2 no llega.
+Coste en CPU: ~0,6 ms de lectura y ~3,5 ms por pasada en el hilo de dibujo.
+
+Para comprobarlo sin ventana: `PS2_THREADS=1 PS2_GEO_FRAMES=1 PS2_GEO_DUMP=<carpeta>
+PS2_GEO_DUMP_FROM=<cuadro>` guarda `f<cuadro>_0.ppm` (el real) y `f<cuadro>_<k>.ppm` (los
+intermedios). `PS2_GEO_LOG=<n>` da cada n cuadros el emparejamiento y los tiempos.
+
 ## Siguiente paso
 
 1. Grabar un tour por nivel (`scripts/tour.sh nivel 1` … `18`), para que el paquete HD salga
    completo.
-2. Pulir Smooth motion: halos en los bordes y giros de cámara muy bruscos.
+2. Imágenes intermedias dibujadas: probarlas en más niveles y en las escenas de vídeo; las
+   partículas sin pareja siguen a 60.
 3. Jugarlo entero e ir apuntando los fallos aquí.
 4. Enviar los arreglos de `tool-patches/` a ps2-native-recomp.

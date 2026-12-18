@@ -21,8 +21,10 @@ se compila como un programa nativo, sin emulador.
 - El juego nativo a 1080p reales (o más) y en 16:9, a 60 imágenes por segundo.
 - Texturas HD generadas con IA desde tu propio disco. Las que falten pasan a HD solas mientras
   juegas, en unos segundos.
-- **Smooth motion** (menú F1): imágenes intermedias generadas a la frecuencia de tu pantalla; el
-  juego sigue a su ritmo, nada va más rápido.
+- **120 o 180 fps reales** (menú F1 → *Smooth motion* + *Drawn between*): el juego vuelve a
+  dibujar cada imagen 1 o 2 veces con cada objeto movido parte del camino hacia su sitio
+  siguiente. Son imágenes dibujadas, no inventadas: sin halos ni manchas. El juego sigue a su
+  ritmo de 60 pasos por segundo, nada va más rápido.
 - Arreglos sobre el original: sin estela al moverse rápido, sin el borde de colores que la
   distorsión del agua deja alrededor de los personajes, el pez de los menús ya no se queda en
   pantalla con el 16:9, y la diagonal del teclado va igual de rápida que con mando.
@@ -90,11 +92,18 @@ Controles:
 | **W A S D** | Stick izquierdo |
 | **Esc** | Start |
 | **Espacio**, **E**, **Q**, **F**, **Shift** y botones del ratón | Botones del juego |
-| **F1** | Menú rápido: teclas, resolución y **Smooth motion** (imágenes a la frecuencia de tu pantalla, p. ej. 180 Hz) |
+| **F1** | Menú rápido: teclas, resolución, **Smooth motion** y **Drawn between** (120/180 fps reales, ver abajo) |
 | **F11** | Pantalla completa |
 | **F5** / **F8** | Guardar / cargar estado |
 
 Un mando funciona también; conéctalo antes de arrancar.
+
+**Más de 60 fps.** En el menú F1 pon *Smooth motion* en *on* y *Drawn between* en 1 (120 fps)
+o 2 (180 fps); se guarda en `keys.ini` (`smooth = on`, `between = 1`). Cada imagen intermedia
+cuesta a la tarjeta gráfica una imagen entera más, así que quizá haga falta bajar la escala: con
+una RX 6800 XT van bien 4x con 1 intermedia y 3x con 2. Si la tarjeta no llega, esa imagen va sin
+intermedias y el juego no se ralentiza. Con *Drawn between* en *off*, Smooth motion inventa las
+intermedias a partir de dos imágenes (más barato, pero con halos).
 
 ## Estado
 
