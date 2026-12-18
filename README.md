@@ -18,7 +18,7 @@ se compila como un programa nativo, sin emulador.
 
 ## Qué tienes al instalarlo
 
-- El juego nativo a 1080p (o hasta 4x) y en 16:9, a 60 imágenes por segundo.
+- El juego nativo a 1080p reales (o más) y en 16:9, a 60 imágenes por segundo.
 - Texturas HD generadas con IA desde tu propio disco. Las que falten pasan a HD solas mientras
   juegas, en unos segundos.
 - **Smooth motion** (menú F1): imágenes intermedias generadas a la frecuencia de tu pantalla; el
@@ -75,8 +75,8 @@ ya hechas no se repiten). Los pasos por separado siguen ahí: `scripts/setup.sh`
 Para jugar:
 
 ```sh
-scripts/play.sh                  # 1080p (escala 3, 1920x1344 internos), 16:9
-scripts/play.sh 4                # escala 4 (1440p, o supersampling en 1080p)
+scripts/play.sh                  # 1080p (escala 5: 1120 líneas reales), 16:9
+scripts/play.sh 6                # escala 6 (1344 líneas reales; 3 si tu GPU va justa)
 scripts/play.sh 3 --fullscreen   # lo que vaya detrás se pasa a ps2run
 ```
 

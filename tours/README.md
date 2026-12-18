@@ -9,6 +9,8 @@ proyecto; los usuarios no tienen que grabar nada. Ver [docs/texturas-hd.md](../d
 |---|---|---|
 | `00-intro-nivel-1.inputs` | Logos, vídeo de introducción, menú y comienzo del primer nivel (mandos generados por script) | 8400 |
 | `nivel-02-field-trip.inputs` | Field Trip: unos 4 minutos de juego | 14220 |
+| `nivel-03-the-drop-off.inputs` | The Drop Off: unos 3 minutos de juego | 10106 |
+| `nivel-04-mask-chase.inputs` | Mask Chase: unos 3 minutos de juego | 9117 |
 
 Los tours `nivel-NN-nombre.inputs` (de `scripts/tour.sh nivel N`) empiezan con todos los
 niveles abiertos por [`niveles-abiertos.patches`](niveles-abiertos.patches). Ese fichero tiene

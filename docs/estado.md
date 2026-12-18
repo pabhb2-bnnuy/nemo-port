@@ -199,6 +199,22 @@ agua (la mezcla sigue), y la imagen apenas cambia (0,4/255 de media) salvo en es
 Solo lo añade `play.sh` (`NEMO_DISTORSION=1` deja el efecto original), así que no entra en el
 build ni en los tours.
 
+## 2026-12-19: el juego se veía borroso en vertical
+
+Tras quitar la distorsión del agua seguía viéndose borroso, en cualquier resolución. Al medir una
+captura de 1920x1344, las filas venían por parejas idénticas: la imagen real era de 1920x**672**.
+- Buscando a Nemo dibuja campos de 224 líneas, y la PS2 entrelazaba dos para hacer 448.
+- El runtime escala igual en los dos ejes, así que las líneas reales son 224 x la escala. Con la
+  escala 3, en una pantalla de 1080 líneas, la vertical tenía menos de dos tercios de detalle:
+  bordes en escalera y aspecto borroso.
+- Que el juego dibuje imágenes de 448 líneas no cabe: dos imágenes de 640x448 más la profundidad
+  casi llenan los 4 MB de vídeo, y el resto lo usan los efectos y las texturas.
+
+Arreglo: el parche [`0006`](../tool-patches/ps2-native-recomp/0006-scale-up-to-6.patch) sube el
+límite de escala de 4 a 6 (era un simple límite). `NEMO_SCALE` pasa de 3 a 5 por defecto, con
+1120 líneas reales para 1080p. Probado: a escala 5 el tour 00 se reproduce y los bordes salen
+más finos. Cuesta (5/3)² ≈ 2,8 veces más trabajo de GPU que la escala 3.
+
 ## Siguiente paso
 
 1. Grabar un tour por nivel (`scripts/tour.sh nivel 1` … `18`), para que el paquete HD salga

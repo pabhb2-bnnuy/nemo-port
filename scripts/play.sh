@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Arranca el juego en una ventana.
 #
-#   scripts/play.sh              escala por defecto (NEMO_SCALE en config.sh: 3 = 1080p)
-#   scripts/play.sh 4            otra escala: 1 = original (640x448) … 4 = 2560x1792
+#   scripts/play.sh              escala por defecto (NEMO_SCALE en config.sh: 5 = 1080p)
+#   scripts/play.sh 6            otra escala, de 1 (la original) a 6 (líneas reales: 224 x escala)
 #
 # Los argumentos que van detrás se pasan a ps2run, por ejemplo: scripts/play.sh 3 --fullscreen
 #
@@ -22,7 +22,7 @@ if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
   scale="$1"
   shift
 fi
-[[ "$scale" =~ ^[1-4]$ ]] || { echo "La escala va de 1 a 4 (has puesto $scale)" >&2; exit 1; }
+[[ "$scale" =~ ^[1-6]$ ]] || { echo "La escala va de 1 a 6 (has puesto $scale)" >&2; exit 1; }
 export PS2_SCALE="$scale"
 export PS2_KEY_DIAGONAL="$NEMO_KEY_DIAGONAL"
 # El parche de patches/arreglos.pnach quita el temblor entrelazado: sin él hace falta la mezcla.

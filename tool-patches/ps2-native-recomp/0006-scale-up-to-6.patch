@@ -1,0 +1,98 @@
+Resolución interna hasta 6x (antes 4x)
+
+Buscando a Nemo dibuja campos de 224 líneas (la PS2 entrelazaba dos para
+hacer 448), así que las líneas reales son 224 x la escala: con 3 son 672
+y en una pantalla de 1080 líneas el juego se ve borroso en vertical. Con
+5 son 1120. El límite de 4 era un clamp: sube a 6 en PS2_SCALE, en
+keys.ini y en el menú F1 (con las etiquetas 1440p, 1800p y 4K).
+
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index 8bd2bde..8c0bc36 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -282,8 +282,8 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
+         }
+         if (name == "scale") {
+             const std::string v = squash(value);
+-            if (v == "1" || v == "2" || v == "3" || v == "4") config.scale = v[0] - '0';
+-            else bad("scale is 1, 2, 3 or 4, ignored");
++            if (v.size() == 1 && v[0] >= '1' && v[0] <= '6') config.scale = v[0] - '0';
++            else bad("scale is 1 to 6, ignored");
+             continue;
+         }
+         if (name == "sharp2d") {
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+index 1ea1d63..3f2ec47 100644
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -148,7 +148,7 @@ std::string entry_text(int i, const Values &v, bool quit_armed) {
+     case Command::load: return "Quick load";
+     case Command::look: return "Picture look:  < " + v.look + " >";
+     case Command::scale: {
+-        const char *label = v.scale_next == 1 ? "1x (480p)" : v.scale_next == 2 ? "2x (720p)" : v.scale_next == 3 ? "3x (1080p)" : "4x (4K)";
++        const char *label = v.scale_next == 1 ? "1x (480p)" : v.scale_next == 2 ? "2x (720p)" : v.scale_next == 3 ? "3x (1080p)" : v.scale_next == 4 ? "4x (1440p)" : v.scale_next == 5 ? "5x (1800p)" : "6x (4K)";
+         return std::string("Resolution:  < ") + label + " >";
+     }
+     case Command::sharp_2d: {
+diff --git a/host/window.cpp b/host/window.cpp
+index f5305b9..d51d52e 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -1125,7 +1125,7 @@ void menu_command(quickmenu::Command c, int step) {
+         return;
+     case Command::look: cycle_look(step); break;
+     case Command::scale:
+-        g_scale_now = g_scale_next = (static_cast<int>(ps2::video_scale()) - 1 + step + 4) % 4 + 1;
++        g_scale_now = g_scale_next = (static_cast<int>(ps2::video_scale()) - 1 + step + 6) % 6 + 1;
+         ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_next));
+         g_keys.scale = g_scale_next;
+         rewrite_keys_file([](const std::string &t) { return keymap::with_scale(t, g_scale_next); }, "resolution");
+@@ -1972,7 +1972,7 @@ bool open_window(bool fullscreen) {
+     // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
+     // when the graphics start (run_window, after this), so setting it here is in time.
+     g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
+-    if (!g_scale_locked && g_keys.scale >= 1 && g_keys.scale <= 4) {
++    if (!g_scale_locked && g_keys.scale >= 1 && g_keys.scale <= 6) {
+         ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
+         std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
+     }
+@@ -1981,7 +1981,7 @@ bool open_window(bool fullscreen) {
+         ps2::os::set_env("PS2_PACE", g_keys.pace);
+         ps2::os::set_env("PS2_PACE_FROM", g_keys_path);
+     }
+-    g_scale_now = std::clamp(std::atoi(ps2::os::env("PS2_SCALE").c_str()), 1, 4);
++    g_scale_now = std::clamp(std::atoi(ps2::os::env("PS2_SCALE").c_str()), 1, 6);
+     g_scale_next = g_scale_now;
+     ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_now));
+     // the 2D art filter the same way: PS2_SHARP_2D, else the 'sharp_2d' line of keys.ini, else sharp (gpu.cpp reads it at its start)
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index 800fc86..aea4ce0 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -5414,7 +5414,7 @@ bool init(Mode m) {
+             g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
+         }
+     }
+-    if (const char *scale = std::getenv("PS2_SCALE")) g_scale = std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(scale)), 1u, 4u);
++    if (const char *scale = std::getenv("PS2_SCALE")) g_scale = std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(scale)), 1u, 6u);
+     ps2::set_video_scale(g_scale);
+     // PS2_SHARP_2D: how upscaled 2D art (text, icons, menus) is filtered, see SHARP in gs.wgsl: 0 plain bilinear, 1 sharp (the
+     // default), 2 sharpest
+@@ -6814,7 +6814,7 @@ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at)
+ std::uint32_t scale() { return g_scale; }
+ 
+ void set_scale(std::uint32_t new_scale) {
+-    new_scale = std::clamp<std::uint32_t>(new_scale, 1u, 4u);
++    new_scale = std::clamp<std::uint32_t>(new_scale, 1u, 6u);
+     if (new_scale == g_scale || g_mode == Mode::off || !g_device) {
+         ps2::set_video_scale(g_scale);
+         return;
+@@ -6887,7 +6887,7 @@ void set_scale(std::uint32_t new_scale) {
+ }
+ 
+ void apply_pending_scale() {
+-    const std::uint32_t wanted = std::clamp<std::uint32_t>(ps2::video_scale(), 1u, 4u);
++    const std::uint32_t wanted = std::clamp<std::uint32_t>(ps2::video_scale(), 1u, 6u);
+     if (wanted == g_scale) return;
+     // the calling thread (the window's) waits for it either way; with while_busy it takes the window's messages meanwhile (system.hpp)
+     if (g_options.while_busy) g_options.while_busy([wanted] { set_scale(wanted); });

@@ -23,9 +23,10 @@ PCSX2_PATCH_FILE="SLUS-20628_1E70F18D.pnach"
 # 1 = pantalla panorámica 16:9 (parche "Widescreen 16:9" de Arapapa). 0 = 4:3 original.
 NEMO_WIDESCREEN="${NEMO_WIDESCREEN:-1}"
 
-# Resolución interna por defecto de scripts/play.sh: el juego dibuja a 640x448 por esta escala.
-# 3 = 1920x1344, lo justo para 1080p. 4 = 2560x1792, para 1440p o como supersampling en 1080p.
-NEMO_SCALE="${NEMO_SCALE:-3}"
+# Resolución interna por defecto de scripts/play.sh (1 a 6). El juego dibuja campos de 224
+# líneas, así que las líneas reales son 224 x la escala: 3 = 672 (borroso en 1080p),
+# 5 = 1120 (lo justo para 1080p), 6 = 1344. En horizontal, 640 x la escala.
+NEMO_SCALE="${NEMO_SCALE:-5}"
 
 # Diagonal del teclado: square = en la esquina, como un mando de PS2 (Marlin nada igual de rápido
 # en diagonal que recto). round = la del runtime original, un 27 % más lenta en este juego.
