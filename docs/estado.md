@@ -215,6 +215,15 @@ límite de escala de 4 a 6 (era un simple límite). `NEMO_SCALE` pasa de 3 a 5 p
 1120 líneas reales para 1080p. Probado: a escala 5 el tour 00 se reproduce y los bordes salen
 más finos. Cuesta (5/3)² ≈ 2,8 veces más trabajo de GPU que la escala 3.
 
+## 2026-12-19: líneas horizontales en los peces al moverse
+
+Detrás de cada pez que nada, el juego dibuja triángulos que leen una copia del cuadro con filtro
+nearest y coordenadas desplazadas. El runtime solo leía a la resolución interna las copias con
+filtro bilineal; con nearest, cada píxel tomaba la submuestra de su propio índice dentro del texel
+de la consola, y la copia salía como un mosaico de píxeles de consola: líneas horizontales y bloques
+que aparecían y desaparecían con el movimiento. Arreglo: parche
+[`0007`](../tool-patches/ps2-native-recomp/0007-nearest-upscaled-copies.patch).
+
 ## Siguiente paso
 
 1. Grabar un tour por nivel (`scripts/tour.sh nivel 1` … `18`), para que el paquete HD salga

@@ -1,0 +1,62 @@
+Copias del cuadro con filtro "nearest" leídas a la resolución interna
+
+Buscando a Nemo dibuja, detrás de cada pez que nada, triángulos que leen
+una copia del cuadro (filtro nearest) con coordenadas desplazadas. El
+runtime solo leía a la resolución interna las copias con filtro
+bilineal (kUpscaledSource); con nearest tomaba, de cada texel de la
+consola, la submuestra con el índice del píxel de salida, y la copia
+salía como un mosaico de píxeles de consola: líneas horizontales y
+bloques en los peces al moverse. Ahora un triángulo que lee con nearest
+una imagen dibujada por el GS toma la submuestra de su propio sitio en
+la rejilla fina (fetch_sub). Las copias 1:1 centradas, que ya tienen su
+propio ajuste de vértices, no cambian.
+
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index aea4ce0..f79948e 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -5972,7 +5972,12 @@ void draw(const State &st, const Vertex *v, int count) {
+     // Upscaled, a bilinear texture the GS drew itself (a copy of the picture for an effect) holds SCALE x SCALE samples per texel: the
+     // shader then filters between those samples instead of between whole texels (kUpscaledSource, sample_upscaled in gs.wgsl). Only
+     // the texels this shape reads count: a big texture may reach round to the frame buffer without reading it.
+-    if (g_scale > 1 && (flags & 2u) && (flags & 16384u)) {
++    // A nearest read of such a picture by a triangle (an effect that lays a distorted copy of the picture over the frame: Finding
++    // Nemo's ripples behind every swimming fish) is marked too, so that it reads the sample at its own place on the inner grid
++    // instead of the console texel's sample with the output pixel's index, which drew the copy as a mosaic of console pixels. Not
++    // the centred one-to-one copies below, whose vertices are shifted for that read.
++    const bool nearest_tri = !(flags & 16384u) && (rec[1] & kKindMask) == 0 && !(cache.mip[0] == 0 && is_centred_1to1_rect_tri(rec, setup, fst));
++    if (g_scale > 1 && (flags & 2u) && ((flags & 16384u) || nearest_tri)) {
+         int rect[4];
+         if (texel_rect(setup, v, count, prim, fst, rect)) {
+             const Range used = region(setup[12], setup[13], setup[14], rect[0], rect[1], rect[2], rect[3]);
+diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
+index a39071c..f2d7535 100644
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -891,6 +891,7 @@ override SHARP: u32 = 0u;
+ override EDGE_CLAMP: bool = true;
+ var<private> sharp_sprite: bool = false;
+ var<private> upscaled_source: bool = false;
++var<private> upscaled_tri: bool = false;  // the shape is a triangle (shade_at)
+ 
+ fn sharpen(f: f32) -> f32 {
+     return clamp((f - 0.5) * f32(SCALE) * 0.5 * f32(SHARP) + 0.5, 0.0, 1.0);
+@@ -940,6 +941,10 @@ fn sample(s: Setup, uin: f32, vin: f32, k: u32) -> u32 {
+         }
+     }
+     if (!has(s, F_BILINEAR)) {
++        // a triangle reading an upscaled picture (kUpscaledSource): the sample at its own place on the inner grid
++        if (SCALE > 1u && upscaled_source && upscaled_tri && s.dec == 0xFFFFFFFFu) {
++            return fetch_sub(s, i32(floor(uin * f32(SCALE))), i32(floor(vin * f32(SCALE))));
++        }
+         return fetch(s, i32(floor(uin)), i32(floor(vin)), k);
+     }
+     if (SCALE > 1u && upscaled_source) {
+@@ -1509,6 +1514,7 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
+     // word 1: the kind of shape in the low byte, bit 8 when the texture is an upscaled picture the GS drew (gpu.cpp, kUpscaledSource)
+     let kind = data[p + 1u] & 0xFFu;
+     upscaled_source = (data[p + 1u] & 0x100u) != 0u;
++    upscaled_tri = kind == 0u;
+     var at: Attr;
+     sharp_sprite = false;
+     switch kind {
