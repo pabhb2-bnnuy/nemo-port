@@ -45,8 +45,34 @@ exploración automática encontró 2 funciones nuevas y terminó sin errores.
 Pendiente de revisar: un bloque raro en un fotograma del logo de Disney (puede ser la
 animación o un fallo de decodificación).
 
+## 2026-12-18: jugable, 1080p y 16:9
+
+- **Jugable en ventana** (probado a mano). La exploración automática llega al primer nivel.
+- **Velocidad:** el juego dibuja a **60 fps** también en partida (9468 imágenes nuevas en 9600
+  refrescos con la exploración llegando al primer nivel).
+- **1080p:** `scripts/play.sh` usa escala 3 por defecto: 640x448 → 1920x1344 internos.
+- **16:9:** parche "Widescreen 16:9" de Arapapa (`pcsx2_patches`, fijado en
+  `scripts/config.sh`). Cambia el FOV y mete 5 instrucciones en `0x296FA0`; he comprobado que
+  esa zona son ceros de relleno entre funciones. El 2D (HUD, textos) sale algo ensanchado.
+
+### Por qué no hay más de 60 fps (todavía)
+
+La lógica del juego avanza un paso fijo de 1/60 s por imagen: hay unos 250 literales `1/60`
+(y sus versiones PAL `1/50`) repartidos por el código de física, animación y cámara, además
+de contadores en imágenes. Dibujar a 120 o 180 fps exige una de estas dos cosas:
+
+1. **Paso variable:** cambiar el paso de tiempo de todo el motor (los literales y los contadores
+   por imagen) y generar vblanks a 180 Hz. Es una modificación profunda del código del juego.
+2. **Interpolación:** ejecutar la lógica a 60 Hz y dibujar imágenes intermedias interpolando
+   cámara y objetos. Exige localizar en el motor NU2 dónde se fijan las matrices de cámara y de
+   cada objeto.
+
+Las dos son investigación para una fase posterior, con Ghidra sobre el motor NU2.
+
 ## Siguiente paso
 
 1. Jugarlo en ventana: menús, primer nivel, sonido, guardar partida. Ir apuntando los fallos aquí.
 2. Enviar el arreglo de `sceCdSeek` a ps2-native-recomp.
-3. Mejoras: `PS2_SCALE=2`, buscar o crear parches de 60 fps y 16:9 (CRC `1E70F18D`).
+3. Texturas HD: volcar las texturas jugando (`PS2_TEX_DUMP`), reescalarlas con un modelo de IA
+   y cargarlas como sustitutas (`PS2_TEX_OVERRIDES`). El paquete no se sube al repo.
+4. Investigar más de 60 fps (ver arriba).

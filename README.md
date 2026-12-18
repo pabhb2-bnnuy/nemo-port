@@ -54,10 +54,13 @@ NEMO_ISO=/ruta/a/nemo.iso scripts/build.sh
 Para jugar:
 
 ```sh
-scripts/play.sh                  # resolución original
-scripts/play.sh 2                # el doble de resolución (1 a 8)
-scripts/play.sh 2 --fullscreen   # lo que vaya detrás se pasa a ps2run
+scripts/play.sh                  # 1080p (escala 3, 1920x1344 internos), 16:9
+scripts/play.sh 4                # escala 4 (1440p, o supersampling en 1080p)
+scripts/play.sh 3 --fullscreen   # lo que vaya detrás se pasa a ps2run
 ```
+
+El build aplica por defecto el parche panorámico 16:9 de la comunidad de PCSX2 (autor:
+Arapapa). Para el 4:3 original: `NEMO_WIDESCREEN=0 scripts/build.sh`.
 
 Controles:
 

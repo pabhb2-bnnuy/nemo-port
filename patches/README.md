@@ -7,3 +7,9 @@ estar en la traducción, así que **hay que recompilar después de añadir o toc
 Juego: `SLUS-20628`, CRC `1E70F18D`.
 
 Cada parche debe llevar comentarios que digan qué cambia, de dónde sale y quién es su autor.
+
+## Parches de la comunidad
+
+No se copian aquí porque el repositorio `PCSX2/pcsx2_patches` no tiene licencia.
+`scripts/build.sh` descarga el fichero del juego en el commit fijado en `scripts/config.sh` y
+aplica su sección `Widescreen 16:9` (autor: Arapapa). Para desactivarlo: `NEMO_WIDESCREEN=0`.
