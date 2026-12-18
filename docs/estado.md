@@ -174,6 +174,31 @@ las 508 texturas y el tour se reproduce igual hasta el final.
   en la imagen 15.
 - La segunda página de la selección (↑) es «Bonus», con los minijuegos.
 
+## 2026-12-19: borde de colores alrededor de los personajes
+
+Síntoma: de vez en cuando, un borde de colores y una copia fantasma alrededor de lo que se mueve,
+con o sin Smooth motion. Se ve sobre todo cuando hay agua detrás: burbujas dobladas y Marlin a lo
+lejos «borroso».
+
+Es un efecto del propio juego, el agua ondulante:
+- Al final de cada imagen convierte la profundidad en una máscara de distancia (el Z leído como
+  índices de 8 bits con una paleta).
+- Copia la imagen al búfer `0x2300` con 328 triángulos cuyas esquinas se mueven con una tabla de
+  senos (función en `0x140CC8`, vértices escritos en `0x141350`).
+- Mezcla esa copia sobre la imagen según la máscara.
+
+Las esquinas se desplazan hasta 24/16 = 1,5 píxeles (amplitudes en `0x4FBF4C` y `0x4FBF50`).
+En los bordes, eso arrastra el color del personaje al agua. En la PS2 eran 2 líneas de 448 en
+una tele de tubo; a 1080p se ve.
+
+Arreglo: `patches/sin-distorsion.patches` pone las dos amplitudes a 0. Se mantiene el color del
+agua (la mezcla sigue), y la imagen apenas cambia (0,4/255 de media) salvo en esos bordes.
+- Quitar la pasada entera no sirve: también lleva el tono verdoso del agua.
+- Con amplitud 8 desaparece la copia fantasma, pero queda parte del borde.
+
+Solo lo añade `play.sh` (`NEMO_DISTORSION=1` deja el efecto original), así que no entra en el
+build ni en los tours.
+
 ## Siguiente paso
 
 1. Grabar un tour por nivel (`scripts/tour.sh nivel 1` … `18`), para que el paquete HD salga

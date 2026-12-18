@@ -12,6 +12,11 @@ Cada parche debe llevar comentarios que digan qué cambia, de dónde sale y qui�
 |---|---|
 | `arreglos.pnach` | El pez cursor de los menús se veía en el borde izquierdo durante toda la partida con el 16:9. Y la estela al moverse rápido: el temblor de media línea entre campos entrelazados |
 
+`sin-distorsion.patches` no es un pnach: está en el formato de parches del runtime y lo añade
+`scripts/play.sh` solo al jugar (`NEMO_DISTORSION` en `scripts/config.sh`). Pone a 0 la
+amplitud de la rejilla de distorsión del agua (ver [docs/estado.md](../docs/estado.md)). Como
+no entra en el build, no cambia los tours.
+
 **Cuidado:** cambiar un parche cambia el ejecutable, y las sumas de comprobación de los tours
 dejan de coincidir (`scripts/tour.sh verify` lo dirá). Ver [docs/texturas-hd.md](../docs/texturas-hd.md).
 

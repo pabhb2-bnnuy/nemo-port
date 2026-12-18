@@ -23,8 +23,9 @@ se compila como un programa nativo, sin emulador.
   juegas, en unos segundos.
 - **Smooth motion** (menú F1): imágenes intermedias generadas a la frecuencia de tu pantalla; el
   juego sigue a su ritmo, nada va más rápido.
-- Arreglos sobre el original: sin estela al moverse rápido, el pez de los menús ya no se queda
-  en pantalla con el 16:9, y la diagonal del teclado va igual de rápida que con mando.
+- Arreglos sobre el original: sin estela al moverse rápido, sin el borde de colores que la
+  distorsión del agua deja alrededor de los personajes, el pez de los menús ya no se queda en
+  pantalla con el 16:9, y la diagonal del teclado va igual de rápida que con mando.
 
 ## Cómo funciona
 

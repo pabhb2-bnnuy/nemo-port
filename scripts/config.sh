@@ -31,6 +31,12 @@ NEMO_SCALE="${NEMO_SCALE:-3}"
 # en diagonal que recto). round = la del runtime original, un 27 % más lenta en este juego.
 NEMO_KEY_DIAGONAL="${NEMO_KEY_DIAGONAL:-square}"
 
+# Distorsión del agua: el juego copia la imagen desplazada por una rejilla ondulante y la mezcla
+# sobre lo que tiene agua detrás. En alta resolución deja un borde de colores y una copia
+# fantasma alrededor de los personajes. 0 = quitada (se mantiene el color del agua), 1 = como en
+# la PS2. Solo al jugar (play.sh): no cambia la partida ni los tours.
+NEMO_DISTORSION="${NEMO_DISTORSION:-0}"
+
 # --- Texturas HD (docs/texturas-hd.md) ---------------------------------------
 NEMO_TEX="$NEMO_WORK/textures"
 NEMO_TEX_DUMP_DIR="$NEMO_TEX/dump"   # texturas originales volcadas (de los tours y al jugar)

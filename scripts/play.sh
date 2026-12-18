@@ -68,5 +68,7 @@ fi
 
 # Los argumentos que guardó build.sh, con rutas relativas a la carpeta de la herramienta.
 read -ra args < "$saved"
+# patches/sin-distorsion.patches: amplitud 0 en la rejilla de distorsión del agua (ver config.sh).
+[ "$NEMO_DISTORSION" = 1 ] || args+=(--patches "$repo/patches/sin-distorsion.patches")
 cd "$RECOMP_DIR"
 exec "$run" "${args[@]}" "$@"
