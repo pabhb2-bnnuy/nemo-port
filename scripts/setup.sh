@@ -11,5 +11,17 @@ git -C "$RECOMP_DIR" fetch --quiet origin
 git -C "$RECOMP_DIR" checkout --quiet "$RECOMP_COMMIT"
 echo "ps2-native-recomp en $(git -C "$RECOMP_DIR" log -1 --format='%h (%ad)' --date=short)"
 
+# Arreglos propios a la herramienta que aún no están upstream (tool-patches/ps2-native-recomp/*.patch).
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+shopt -s nullglob
+for p in "$repo"/tool-patches/ps2-native-recomp/*.patch; do
+  if git -C "$RECOMP_DIR" apply --reverse --check "$p" 2> /dev/null; then
+    echo "ya aplicado: $(basename "$p")"
+  else
+    git -C "$RECOMP_DIR" apply "$p"
+    echo "aplicado:    $(basename "$p")"
+  fi
+done
+
 cd "$RECOMP_DIR"
 bash scripts/setup.sh --native-only

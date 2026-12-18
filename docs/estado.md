@@ -20,9 +20,33 @@
   Sus hilos se quedan esperando en flags de evento y semáforos: lo más probable es que una
   lectura de CD o su callback no se complete en el runtime (`runtime/src/iop/cdvd.cpp`).
 
+## 2026-12-18: arreglado el bloqueo de arranque
+
+**Causa:** en el runtime, `sceCdSeek` era un stub que devolvía 1 y nunca llamaba al callback de
+`sceCdCallback`. `NUSOUND2.IRX` conserva sus símbolos, y se ve que `_CdStreamStart` hace un
+seek y espera al callback `_CdStreamInt`, que pone `CD_EVENT_OCCURED` y señala `gSem`, antes de
+la primera lectura. Sin el callback, el stream no empezaba nunca.
+
+**Arreglo:** `sceCdSeek` asíncrono, como las lecturas: termina un momento después, despierta
+a quien espera en `sceCdSync` y llama al callback con `SCECdFuncSeek` (4). Está en
+[`tool-patches/ps2-native-recomp/0001-cdvdman-async-seek.patch`](../tool-patches/ps2-native-recomp/0001-cdvdman-async-seek.patch).
+
+**Resultado** en 3600 frames sin ventana:
+
+| | Antes | Después |
+|---|---|---|
+| Primitivas dibujadas | 1 | 10,9 millones |
+| Vídeos (IPU) | ninguno | se decodifican |
+| Imágenes nuevas | 0 | 3487 en 3600 refrescos (~60 Hz) |
+
+Llega a la pantalla de copyright y a los vídeos de Pixar, Disney, THQ y Traveller's Tales. La
+exploración automática encontró 2 funciones nuevas y terminó sin errores.
+
+Pendiente de revisar: un bloque raro en un fotograma del logo de Disney (puede ser la
+animación o un fallo de decodificación).
+
 ## Siguiente paso
 
-1. Reproducir el bloqueo y trazar las llamadas de `NUSOUND2` a `cdvdman` (qué función, qué
-   espera y qué evento no llega).
-2. Corregirlo en la herramienta y proponer el arreglo upstream.
-3. Después: llegar al juego, probar `PS2_SCALE=2` y buscar o crear parches de 60 fps y 16:9.
+1. Jugarlo en ventana: menús, primer nivel, sonido, guardar partida. Ir apuntando los fallos aquí.
+2. Enviar el arreglo de `sceCdSeek` a ps2-native-recomp.
+3. Mejoras: `PS2_SCALE=2`, buscar o crear parches de 60 fps y 16:9 (CRC `1E70F18D`).

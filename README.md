@@ -25,6 +25,7 @@ una carpeta de trabajo **fuera del repo** (por defecto `../nemo-work`).
 nemo-port/                 ← este repo (público)
 ├── scripts/               setup, build y configuración
 ├── patches/               parches .pnach propios (60 fps, 16:9…)
+├── tool-patches/          arreglos a ps2-native-recomp pendientes de entrar upstream
 └── docs/                  análisis y notas del port
 ../nemo-work/              ← fuera del repo, nunca se sube
 ├── ps2-native-recomp/     herramienta + juego traducido + builds
@@ -50,7 +51,12 @@ scripts/setup.sh
 NEMO_ISO=/ruta/a/nemo.iso scripts/build.sh
 ```
 
-Al terminar, `build.sh` imprime la orden para arrancar el juego.
+Para jugar:
+
+```sh
+cd ../nemo-work/ps2-native-recomp
+build/native-nemo/ps2run --disc games/nemo/disc.iso --window --game-dir games/nemo --memcard games/nemo/nemo.ps2
+```
 
 Al jugar:
 - `PS2_SCALE=2` duplica la resolución.

@@ -1,0 +1,86 @@
+cdvdman: sceCdSeek asíncrono con callback SCECdFuncSeek
+
+NUSOUND2.IRX (Buscando a Nemo) arranca su stream de disco con sceCdSeek y espera
+al callback de sceCdCallback antes de leer. El stub devolvía 1 sin llamarlo y el
+juego se quedaba en negro tras abrir GAME.DAT.
+
+diff --git a/runtime/src/iop/cdvd.cpp b/runtime/src/iop/cdvd.cpp
+index fcbf7c4..68c66a3 100644
+--- a/runtime/src/iop/cdvd.cpp
++++ b/runtime/src/iop/cdvd.cpp
+@@ -86,17 +86,27 @@ int trace_thread() { return current() ? current()->id : 0; }
+ 
+ std::uint8_t bcd(int v) { return static_cast<std::uint8_t>(((v / 10) << 4) | (v % 10)); }
+ 
+-void finish_read() {
+-    if (trace_cd()) std::fprintf(stderr, "[cd] %.3f s read of lsn %u (%u sectors, thread %d) done\n", trace_seconds(), g_cd.read_lsn, g_cd.read_sectors, g_cd.read_thread);
++// What cdvdman passes to the sceCdCallback function: the kind of command that ended (ps2sdk libcdvd-common.h, SCECdFunc*).
++constexpr std::uint32_t kCdFuncRead = 1;
++constexpr std::uint32_t kCdFuncSeek = 4;
++
++// A command of the drive has ended: blocking sceCdSync calls return and the game's callback hears which command it was.
++void finish_command(std::uint32_t function) {
+     g_cd.busy = false;
+     g_cd.read_sectors = 0;
+     for (int id : g_cd.sync_waiters)
+         if (Thread *t = thread(id)) wake(*t, 0);
+     if (!g_cd.sync_waiters.empty()) reschedule();
+     g_cd.sync_waiters.clear();
+-    if (g_cd.callback) call_guest(g_cd.callback, 1);
++    if (g_cd.callback) call_guest(g_cd.callback, function);
+ }
+ 
++void finish_read() {
++    if (trace_cd()) std::fprintf(stderr, "[cd] %.3f s read of lsn %u (%u sectors, thread %d) done\n", trace_seconds(), g_cd.read_lsn, g_cd.read_sectors, g_cd.read_thread);
++    finish_command(kCdFuncRead);
++}
++
++
+ std::uint64_t read_cycles(std::uint32_t sectors) {
+     return usec_to_cycles(400) + static_cast<std::uint64_t>(sectors) * usec_to_cycles(250);
+ }
+@@ -184,6 +194,11 @@ void install_cdvd() {
+         for (std::size_t i = 0; i < data.size(); ++i) write8(j.c + static_cast<std::uint32_t>(i), data[i]);
+         finish_read();
+     });
++    register_job(kJobCdSeek, [](const Job &j) {
++        if (trace_cd()) std::fprintf(stderr, "[cd] %.3f s seek to lsn %u done\n", trace_seconds(), j.a);
++        g_cd.read_next = j.a;
++        finish_command(kCdFuncSeek);
++    });
+     register_hle_library("cdvdman", 0x0101);
+     def("cdvdman", 4, "sceCdInit", [](Cpu &c) { c.r[2] = 1; });
+     def("cdvdman", 5, "sceCdStandby", [](Cpu &c) { c.r[2] = 1; });
+@@ -201,7 +216,19 @@ void install_cdvd() {
+                          arg(c, 1), arg(c, 2), m ? read8(m) : 0u, m ? read8(m + 1) : 0u, m ? read8(m + 2) : 0u, trace_thread(), c.r[31], why);
+         }
+     });
+-    def("cdvdman", 7, "sceCdSeek", [](Cpu &c) { c.r[2] = 1; });
++    // sceCdSeek only starts the seek, as on the console: it ends a moment later, when sceCdSync returns and the callback of
++    // sceCdCallback runs with SCECdFuncSeek. Finding Nemo's sound driver (NUSOUND2.IRX, _CdStreamStart) starts its disc stream with a
++    // seek and waits for that callback before its first read; a seek that never called back left the game at a black screen.
++    def("cdvdman", 7, "sceCdSeek", [](Cpu &c) {
++        if (g_cd.busy) { c.r[2] = 0; return; }
++        g_cd.busy = true;
++        g_cd.error = 0;
++        g_cd.read_lsn = arg(c, 0);
++        g_cd.read_thread = trace_thread();
++        if (trace_cd()) std::fprintf(stderr, "[cd] %.3f s Seek to lsn %u (thread %d)\n", trace_seconds(), arg(c, 0), trace_thread());
++        schedule(now() + usec_to_cycles(400) + seek_cycles(arg(c, 0)), Job{kJobCdSeek, arg(c, 0)});
++        c.r[2] = 1;
++    });
+     def("cdvdman", 8, "sceCdGetError", [](Cpu &c) {
+         c.r[2] = g_cd.error;
+         if (trace_cd()) std::fprintf(stderr, "[cd] %.3f s GetError -> %u (thread %d, ra 0x%08X)\n", trace_seconds(), g_cd.error, trace_thread(), c.r[31]);
+diff --git a/runtime/src/iop/kernel.hpp b/runtime/src/iop/kernel.hpp
+index 0a77e05..82ac28a 100644
+--- a/runtime/src/iop/kernel.hpp
++++ b/runtime/src/iop/kernel.hpp
+@@ -69,6 +69,7 @@ enum JobKind : std::uint32_t {
+     kJobFsvIopRead,
+     kJobSifDmaCallback,
+     kJobSifReply,
++    kJobCdSeek,
+     kJobCount
+ };
+ struct Job {
