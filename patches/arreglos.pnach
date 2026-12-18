@@ -12,3 +12,14 @@ gametitle=Disney-Pixar Finding Nemo (U)(SLUS-20628) - arreglos de nemo-port
 // 0x219D10, 0x21C864, 0x21C8B0 y 0x221268). Se cambia por -2.0, que en 16:9 queda en
 // -1,5: fuera de la imagen. Al abrir un menú, el pez entra desde un poco más lejos.
 patch=1,EE,004fdbdc,word,c0000000 // -1.2 (bf99999a) -> -2.0
+
+// Estela borrosa al moverse rápido.
+// Autor: nemo-port. Detalle en docs/estado.md.
+//
+// El juego dibuja 60 campos entrelazados de 640x224 por segundo y baja cada campo impar media
+// línea (XYOFFSET Y + 8, en 0x4FBE38 = campo * 8), para que en una tele de tubo se intercalen.
+// En una pantalla moderna eso hace temblar la imagen, y el runtime lo disimula mezclando cada
+// imagen con la anterior: con movimiento queda una estela. Aquí el desplazamiento es siempre 0
+// (sll $2,$2,3 -> move $2,$zero), y play.sh apaga la mezcla (PS2_NO_DEINTERLACE).
+patch=1,EE,00184848,word,0000102d // 000210c0
+patch=1,EE,00184b58,word,0000102d // 000210c0

@@ -67,7 +67,9 @@ de contadores en imágenes. Dibujar a 120 o 180 fps exige una de estas dos cosas
    cámara y objetos. Exige localizar en el motor NU2 dónde se fijan las matrices de cámara y de
    cada objeto.
 
-Las dos son investigación para una fase posterior, con Ghidra sobre el motor NU2.
+Las dos son investigación para una fase posterior, con Ghidra sobre el motor NU2. Mientras
+tanto hay una tercera vía, en marcha desde el 18-12-2026: generar imágenes intermedias a partir
+de las ya dibujadas (ver «Movimiento suave» más abajo).
 
 ## 2026-12-18: texturas HD con IA
 
@@ -99,6 +101,46 @@ desde el mismo punto, durante 150 imágenes:
 El parche [`0003`](../tool-patches/ps2-native-recomp/0003-key-diagonal-square.patch) añade
 `PS2_KEY_DIAGONAL=square`, activado por defecto en `play.sh` (`NEMO_KEY_DIAGONAL`). Con un
 mando físico no pasaba: el runtime ya lleva su diagonal a la esquina.
+
+## 2026-12-18: estela al moverse y movimiento suave a la frecuencia de la pantalla
+
+**Estela borrosa en movimientos rápidos.** El juego dibuja 60 campos entrelazados de 640x224 y
+baja cada campo impar media línea (XYOFFSET Y + 8 en unidades de 1/16 de píxel; el valor está en
+`0x4FBE38` = campo × 8, escrito en `0x184848` y `0x184B58`). Medido sobre dos campos seguidos de
+una escena quieta: el segundo coincide con el primero desplazado -0,5 líneas. El runtime lo
+disimulaba mezclando cada imagen con la anterior, y con movimiento eso deja una estela.
+[`patches/arreglos.pnach`](../patches/arreglos.pnach) deja el desplazamiento a 0 y `play.sh`
+apaga la mezcla (`PS2_NO_DEINTERLACE=1`). Después del parche los campos coinciden sin desplazar.
+
+**Movimiento suave (F1 → Smooth motion).** Parche
+[`0004`](../tool-patches/ps2-native-recomp/0004-framegen-smooth-motion.patch). El juego sigue a
+60 imágenes por segundo, y un hilo aparte presenta a la frecuencia de la pantalla (la que da SDL)
+con imágenes generadas entre las dos últimas del juego:
+
+1. Copias en gris de las dos imágenes (320x224).
+2. Búsqueda por bloques de 8x8 (±24 píxeles de consola por imagen), con ajuste por debajo del
+   píxel y una mediana de 3x3 para quitar vectores sueltos.
+3. Cada píxel prueba el movimiento de los cuatro bloques de alrededor y el nulo, y se queda con
+   el que mejor casa A adelantada con B atrasada. Si ninguno casa (algo que aparece por detrás
+   de otra cosa), muestra la imagen más cercana en el tiempo. En un cambio de plano no mezcla.
+
+Lo que cuesta: una imagen de retraso (unos 17 ms) y trabajo de GPU por imagen mostrada.
+
+Medido en una pantalla de 180 Hz, a escala 3: 180 imágenes por segundo en pantalla, de ellas unas
+120-170 generadas, y el juego a 60, también en los vídeos.
+
+Problemas encontrados por el camino:
+
+- Con Fifo, cada presentación hacía esperar a la cola de la GPU. Los vídeos leen imágenes de
+  vuelta en cada imagen y bajaron a 1 imagen por segundo. Ahora el hilo presenta en Mailbox y se
+  marca el ritmo con su propio reloj.
+- El hilo de la ventana se quedaba sin el cerrojo de la superficie y congelaba el juego.
+  Ahora un cambio de tamaño solo se anota, y el panel del menú tiene su propio cerrojo.
+
+Limitaciones: halos en los bordes de lo que se mueve distinto del fondo, y movimientos de más
+de 24 píxeles por imagen (giros de cámara muy bruscos) se mezclan en vez de seguirse.
+`PS2_FRAMEGEN_DUMP=<carpeta>` (con `PS2_FRAMEGEN_DUMP_FROM=<imagen>`) guarda A, B y la imagen
+generada para revisarlas.
 
 ## Siguiente paso
 

@@ -1,0 +1,919 @@
+Movimiento suave: imágenes generadas entre las del juego (PS2_FRAMEGEN)
+
+Una entrada del menú rápido (F1), «Smooth motion», y la línea smooth de
+keys.ini. Un hilo propio presenta a la frecuencia de la pantalla (la de
+SDL) y genera las imágenes intermedias entre las dos últimas del juego:
+movimiento estimado por bloques sobre copias en gris y mezcla de las dos
+imágenes desplazadas por ese movimiento (framegen.inc). El juego sigue a su
+ritmo: nada va más rápido. Cuesta una imagen de retraso (~17 ms).
+
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index 564bfd1..8bd2bde 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -168,6 +168,7 @@ const char *sharp_2d_word(int sharp) {
+ 
+ std::string with_sharp_2d(const std::string &file_text, int sharp) { return with_line(file_text, "sharp2d", std::string("sharp_2d = ") + sharp_2d_word(sharp)); }
+ 
++std::string with_smooth(const std::string &file_text, bool on) { return with_line(file_text, "smooth", std::string("smooth = ") + (on ? "on" : "off")); }
+ std::string with_widescreen(const std::string &file_text, bool on) { return with_line(file_text, "widescreen", std::string("widescreen = ") + (on ? "on" : "off")); }
+ 
+ bool is_reserved(int input) {
+@@ -294,6 +295,13 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
+             else config.sharp_2d = found;
+             continue;
+         }
++        if (name == "smooth") {
++            const std::string v = squash(value);
++            if (v == "on" || v == "1") config.smooth = 1;
++            else if (v == "off" || v == "0") config.smooth = 0;
++            else bad("smooth is on or off, ignored");
++            continue;
++        }
+         if (name == "widescreen") {
+             const std::string v = squash(value);
+             if (v == "on" || v == "1" || v == "169") config.widescreen = 1;
+@@ -410,7 +418,11 @@ std::string default_file_text() {
+         "# pace = 30\n"
+         "\n# Widescreen: on shows a 16:9 picture (with the game's widescreen patch, when it has one), off the console's 4:3. The quick\n"
+         "# menu (F1) switches it while the game runs and writes it here. Without this line the game's own setting is used.\n"
+-        "# widescreen = on\n";
++        "# widescreen = on\n"
++        "\n# Smooth motion: on makes pictures between the game's and shows them at the screen's refresh rate (120, 144, 180 Hz...); the\n"
++        "# game itself keeps its pace. Costs about one picture of delay. The quick menu (F1) switches it and writes it here. PS2_FRAMEGEN\n"
++        "# (0 or 1), when it is set, wins over this line.\n"
++        "# smooth = off\n";
+     return t;
+ }
+ 
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+index b5bfe5b..e0a58da 100644
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -38,6 +38,7 @@ struct Config {
+     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
+     std::string pace;          // the picture pace ('30', '60', 'off', ...; ps2/pace.hpp) used at the next start, "" when the file has no 'pace' line
+     int widescreen = -1;       // the quick menu's widescreen switch: 1 on (16:9), 0 off (4:3), -1 when the file has no 'widescreen' line
++    int smooth = -1;           // the quick menu's smooth motion: 1 on, 0 off, -1 when the file has no 'smooth' line
+ };
+ 
+ // The picture looks the F2 key goes through. The number is also the video option bits (ps2/video.hpp): bit 0 smooth edges, bit 1 soft, bit 2 sharp (look 4: cubic enlargement + light sharpening; look 5 = sharp + smooth edges).
+@@ -54,6 +55,8 @@ std::string with_sharp_2d(const std::string &file_text, int sharp);
+ const char *sharp_2d_word(int sharp);  // "soft", "sharp", "sharpest"
+ // the same for the 'widescreen' line (on / off; the quick menu writes it the moment it switches)
+ std::string with_widescreen(const std::string &file_text, bool on);
++// the same for the 'smooth' line (smooth motion on / off; the quick menu writes it the moment it switches)
++std::string with_smooth(const std::string &file_text, bool on);
+ 
+ const char *action_name(int action);  // the word used in keys.ini
+ 
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+index dd2fdf1..1ea1d63 100644
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -107,12 +107,12 @@ constexpr const char *kFont[95] = {
+     "..... ..... .#... #.#.# ...#. ..... ..... .....",  // ~
+ };
+ 
+-constexpr int kEntries = 12;
++constexpr int kEntries = 13;
+ constexpr Command kCommands[kEntries] = {Command::resume,   Command::save,     Command::load,       Command::look,       Command::scale,
+-                                         Command::sharp_2d, Command::overscan, Command::widescreen, Command::fullscreen, Command::keys,
++                                         Command::sharp_2d, Command::overscan, Command::widescreen, Command::smooth, Command::fullscreen, Command::keys,
+                                          Command::change_keys, Command::quit};
+ // the program's key for the same thing, shown dim at the right end of the entry
+-constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "F11", "", "", ""};
++constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "", "F11", "", "", ""};
+ constexpr int kVisibleRows = 11;  // lines of the keys page shown at once; the page scrolls
+ constexpr int kKeysPageChars = 58;
+ 
+@@ -164,6 +164,9 @@ std::string entry_text(int i, const Values &v, bool quit_armed) {
+     case Command::widescreen:
+         if (v.widescreen_built) return "Widescreen: 16:9 (built into this game)";
+         return std::string("Widescreen:  < ") + (v.widescreen ? "16:9" : "4:3") + " >";
++    case Command::smooth:
++        if (!v.smooth_available) return "Smooth motion: needs the WebGPU window";
++        return std::string("Smooth motion:  < ") + (v.smooth ? "on (screen rate)" : "off (60 fps)") + " >";
+     case Command::fullscreen: return std::string("Full screen: ") + (v.fullscreen ? "on" : "off");
+     case Command::keys: return "Show keys";
+     case Command::change_keys: return "Change keys";
+@@ -248,7 +251,7 @@ Command Menu::choose() {
+ Command Menu::side() const {
+     if (page_ == Page::keys) return Command::none;
+     const Command c = kCommands[selected_];
+-    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::overscan || c == Command::widescreen ||
++    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::overscan || c == Command::widescreen || c == Command::smooth ||
+                    c == Command::fullscreen
+                ? c
+                : Command::none;
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+index 4bae2ad..c3abf2f 100644
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -13,7 +13,7 @@
+ namespace quickmenu {
+ 
+ enum class Command {
+-    none, resume, save, load, look, scale, sharp_2d, overscan, widescreen, fullscreen, keys, quit,
++    none, resume, save, load, look, scale, sharp_2d, overscan, widescreen, smooth, fullscreen, keys, quit,
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     key_defaults   // keys page: put back the default keys (asked once, like Quit)
+@@ -30,6 +30,8 @@ struct Values {
+     int overscan = 0;           // overscan crop preset (0 off, 1 3%, 2 5%, 3 7%, 4 10%)
+     bool widescreen = false;    // 16:9 picture (and the game's widescreen patch words, when the run has them)
+     bool widescreen_built = false;  // the 16:9 picture is built into the game (its patch): the row cannot switch it
++    bool smooth = false;           // smooth motion: pictures made between the game's, at the screen's refresh rate
++    bool smooth_available = false; // the picture goes through the WebGPU window (the frame generator needs it)
+     bool fullscreen = false;
+     // the keys page: one row per button (label and its keys, in the order of keys.ini) and a message line (what the last change did)
+     struct KeyRow {
+diff --git a/host/window.cpp b/host/window.cpp
+index a09459f..f5305b9 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -905,6 +905,20 @@ void window_pixels(int &w, int &h) {
+     else SDL_GetWindowSizeInPixels(g_window, &w, &h);
+ }
+ 
++#ifdef PS2_GPU
++// The refresh rate of the screen the window is on, for the frame generator (smooth motion presents at it).
++void tell_refresh_rate() {
++    if (!g_gpu_present) return;
++    SDL_DisplayMode m{};
++    const int display = SDL_GetWindowDisplayIndex(g_window);
++    if (display < 0 || SDL_GetCurrentDisplayMode(display, &m) != 0 || m.refresh_rate <= 0) return;
++    static int last = 0;
++    if (m.refresh_rate != last) std::fprintf(stderr, "[window] the screen refreshes at %d Hz\n", m.refresh_rate);
++    last = m.refresh_rate;
++    ps2::gs::gpu::set_framegen_rate(m.refresh_rate);
++}
++#endif
++
+ // Makes the panel (the menu, or the note after it) for the window's size and hands it to the one who draws (or takes it away).
+ void menu_paint(bool show_again = true) {
+     if (show_again) g_menu_redraw = true;
+@@ -931,6 +945,10 @@ void menu_paint(bool show_again = true) {
+         v.widescreen = ps2::widescreen_wanted();
+         v.widescreen_built = ps2::g_options.widescreen_built;
+         v.fullscreen = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
++#ifdef PS2_GPU
++        v.smooth_available = g_gpu_present;
++        v.smooth = g_gpu_present && ps2::gs::gpu::framegen();
++#endif
+         if (g_menu.on_keys_page()) {
+             for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
+             v.key_note = g_key_note;
+@@ -1148,6 +1166,23 @@ void menu_command(quickmenu::Command c, int step) {
+         rewrite_keys_file([on](const std::string &t) { return keymap::with_widescreen(t, on); }, "widescreen setting");
+         break;
+     }
++    case Command::smooth: {
++#ifdef PS2_GPU
++        if (!g_gpu_present) {
++            set_notice("Smooth motion needs the WebGPU window");
++            break;
++        }
++        const bool on = !ps2::gs::gpu::framegen();
++        ps2::gs::gpu::set_framegen(on);
++        g_keys.smooth = on ? 1 : 0;
++        set_notice(on ? "Smooth motion on: pictures at the screen's refresh rate" : "Smooth motion off: 60 pictures a second");
++        std::fprintf(stderr, "[menu] smooth motion %s\n", on ? "on" : "off");
++        rewrite_keys_file([on](const std::string &t) { return keymap::with_smooth(t, on); }, "smooth motion setting");
++#else
++        set_notice("Smooth motion needs the WebGPU window");
++#endif
++        break;
++    }
+     case Command::fullscreen: toggle_fullscreen(); break;
+     case Command::change_keys: g_key_note.clear(); break;  // (the menu has switched to its keys page)
+     case Command::key_edit: g_key_note.clear(); break;     // (the highlighted line waits for a key now)
+@@ -1375,6 +1410,9 @@ void poll() {
+             else if (e.key.keysym.scancode == SDL_SCANCODE_F8) ps2::quick_request(ps2::QuickKey::load);
+             else if (e.key.keysym.scancode == SDL_SCANCODE_F9) ps2::quick_request(ps2::QuickKey::report);
+         }
++#ifdef PS2_GPU
++        if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED || e.window.event == SDL_WINDOWEVENT_MOVED)) tell_refresh_rate();
++#endif
+         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED && g_gpu_present) {
+             int w = 0, h = 0;
+             SDL_GetWindowSizeInPixels(g_window, &w, &h);
+@@ -2138,6 +2176,16 @@ int run_window(const std::function<int()> &emulate) {
+ #endif
+     g_gpu_present = attach_gpu();
+     std::fprintf(stderr, "[window] %s\n", g_gpu_present ? "presenting through WebGPU" : "presenting through SDL");
++#ifdef PS2_GPU
++    // Smooth motion: PS2_FRAMEGEN (0 / 1) wins over the 'smooth' line of keys.ini (the quick menu writes it)
++    tell_refresh_rate();
++    if (g_gpu_present) {
++        const char *env = std::getenv("PS2_FRAMEGEN");
++        const bool on = env && *env ? std::string(env) != "0" : g_keys.smooth == 1;
++        if (on) ps2::gs::gpu::set_framegen(true);
++        if (on) std::fprintf(stderr, "[window] smooth motion on (%s)\n", env && *env ? "PS2_FRAMEGEN" : g_keys_path.c_str());
++    }
++#endif
+     if (!g_gpu_present && !create_renderer()) return 1;
+     const bool threads = !std::getenv("PS2_ONE_THREAD") && !std::getenv("PS2_TIME") && ps2::g_options.frames_dir.empty();
+     if (!threads) {
+diff --git a/runtime/src/gs/gpu/framegen.inc b/runtime/src/gs/gpu/framegen.inc
+new file mode 100644
+index 0000000..55752a7
+--- /dev/null
++++ b/runtime/src/gs/gpu/framegen.inc
+@@ -0,0 +1,611 @@
++// Frame generation: the quick menu's "Smooth motion" (keys.ini 'smooth', PS2_FRAMEGEN=1). Included by gpu.cpp, inside ps2::gs::gpu.
++//
++// A PS2 game moves on in fixed steps of a TV field (1/60 s): run faster, it plays faster. To fill a screen that refreshes more often
++// (120, 144, 180, 240 Hz), the game keeps its own pace and this file makes the pictures between two of its pictures, as a TV's motion
++// smoothing does: the motion from the older picture A to the newer B is estimated (block matching on a small grey copy of both), and a
++// picture at time t between them is drawn by moving A forward and B back along that motion and blending the two. Where they do not agree
++// (something appears from behind another thing), the nearer of the two in time is shown alone; a cut (nearly every block without a
++// match) is not blended.
++//
++// With it on, the game's thread no longer presents: present() copies each new picture into a ring here (with the time it belongs to)
++// and a thread of its own presents to the window at the screen's rate, by its own clock (set_framegen_rate, from SDL). It keeps the
++// window's present mode (Mailbox): with Fifo a present makes the queue wait for the screen, and the game's own waits on the chip
++// (the films read pictures back every frame) waited behind it, 70 ms a picture. The picture shown at a
++// refresh is the one of `now - delay`, one picture behind the game (about 17 ms more latency), so there is always a newer picture to move
++// towards. The quick menu's panel is drawn over every one, so it shows while the game waits.
++namespace fg {
++
++constexpr std::uint32_t kRing = 4;  // the newest pictures kept (the thread reads the last two or three)
++constexpr double kField = 1001.0 / 60000.0;
++
++constexpr const char *kShader = R"(
++struct P {
++    w: u32, h: u32, a: u32, b: u32,
++    out: u32, s: u32, lw: u32, lh: u32,
++    bw: u32, bh: u32, t: f32, nblocks: u32,
++}
++@group(0) @binding(0) var<storage, read_write> img: array<u32>;
++@group(0) @binding(1) var<storage, read_write> lum: array<f32>;
++@group(0) @binding(2) var<storage, read_write> mv: array<vec2<f32>>;
++@group(0) @binding(3) var<storage, read_write> stats: array<atomic<u32>, 4>;
++@group(0) @binding(4) var<uniform> p: P;
++
++fn px(base: u32, x: u32, y: u32) -> vec3<f32> { return unpack4x8unorm(img[base + y * p.w + x]).rgb; }
++fn grey(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }
++
++// The grey copies: one grey pixel for 2 x 2 console pixels (a field line is two picture lines), A first, then B.
++@compute @workgroup_size(8, 8)
++fn luma(@builtin(global_invocation_id) g: vec3<u32>) {
++    if (g.x >= p.lw || g.y >= p.lh) { return; }
++    let st = 2u * p.s;
++    let x0 = min(g.x * st + p.s / 2u, p.w - 1u);
++    let x1 = min(x0 + p.s, p.w - 1u);
++    let y = min(g.y * st + p.s / 2u, p.h - 1u);
++    let n = p.lw * p.lh;
++    let i = g.y * p.lw + g.x;
++    lum[i] = 0.5 * (grey(px(p.a, x0, y)) + grey(px(p.a, x1, y)));
++    lum[n + i] = 0.5 * (grey(px(p.b, x0, y)) + grey(px(p.b, x1, y)));
++    if (i == 0u) { atomicStore(&stats[0], 0u); }
++}
++
++const R: i32 = 12;   // search reach in grey pixels (24 console pixels a picture)
++const WIN: i32 = 32; // block (8) + 2 R
++var<workgroup> win: array<f32, 1024>;
++var<workgroup> blk: array<f32, 64>;
++var<workgroup> bc: array<f32, 64>;
++var<workgroup> bi: array<i32, 64>;
++
++fn lum_a(x: i32, y: i32) -> f32 {
++    let cx = clamp(x, 0, i32(p.lw) - 1);
++    let cy = clamp(y, 0, i32(p.lh) - 1);
++    return lum[u32(cy) * p.lw + u32(cx)];
++}
++fn lum_b(x: i32, y: i32) -> f32 {
++    let cx = clamp(x, 0, i32(p.lw) - 1);
++    let cy = clamp(y, 0, i32(p.lh) - 1);
++    return lum[p.lw * p.lh + u32(cy) * p.lw + u32(cx)];
++}
++fn cost(dx: i32, dy: i32) -> f32 {
++    var c = 0.0;
++    for (var k = 0; k < 64; k = k + 1) {
++        c = c + abs(blk[k] - win[(k / 8 + R + dy) * WIN + (k % 8 + R + dx)]);
++    }
++    return c;
++}
++
++// One block of B (8 x 8 grey pixels) per workgroup: where in A it came from. mv[block] = v with B(p) ~ A(p + v), in grey pixels.
++@compute @workgroup_size(64)
++fn match_blocks(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
++    let bx = i32(wg.x) * 8;
++    let by = i32(wg.y) * 8;
++    let l = i32(li);
++    blk[l] = lum_b(bx + l % 8, by + l / 8);
++    for (var k = l; k < WIN * WIN; k = k + 64) {
++        win[k] = lum_a(bx - R + k % WIN, by - R + k / WIN);
++    }
++    workgroupBarrier();
++    let side = 2 * R + 1;
++    var best = 1e30;
++    var besti = 0;
++    for (var c = l; c < side * side; c = c + 64) {
++        let dx = c % side - R;
++        let dy = c / side - R;
++        let v = cost(dx, dy) + 0.02 * f32(abs(dx) + abs(dy));
++        if (v < best) { best = v; besti = c; }
++    }
++    bc[l] = best;
++    bi[l] = besti;
++    workgroupBarrier();
++    for (var s = 32; s > 0; s = s / 2) {
++        if (l < s) {
++            if (bc[l + s] < bc[l] || (bc[l + s] == bc[l] && bi[l + s] < bi[l])) {
++                bc[l] = bc[l + s];
++                bi[l] = bi[l + s];
++            }
++        }
++        workgroupBarrier();
++    }
++    if (l == 0) {
++        let dx = bi[0] % side - R;
++        let dy = bi[0] / side - R;
++        let c0 = cost(0, 0);
++        let cb = cost(dx, dy);
++        var v = vec2<f32>(f32(dx), f32(dy));
++        if (c0 <= cb * 1.03 + 0.3) {
++            v = vec2<f32>(0.0);
++        } else {
++            if (abs(dx) < R) {
++                let a = cost(dx - 1, dy);
++                let b = cost(dx + 1, dy);
++                let d = a - 2.0 * cb + b;
++                if (d > 1e-5) { v.x = v.x + clamp(0.5 * (a - b) / d, -0.5, 0.5); }
++            }
++            if (abs(dy) < R) {
++                let a = cost(dx, dy - 1);
++                let b = cost(dx, dy + 1);
++                let d = a - 2.0 * cb + b;
++                if (d > 1e-5) { v.y = v.y + clamp(0.5 * (a - b) / d, -0.5, 0.5); }
++            }
++        }
++        mv[wg.y * p.bw + wg.x] = v;
++        if (min(c0, cb) > 64.0 * 0.15) { atomicAdd(&stats[0], 1u); }
++    }
++}
++
++// The median of the 3 x 3 blocks around each one, each part apart: one wrong block does not tear the picture.
++@compute @workgroup_size(8, 8)
++fn filter_blocks(@builtin(global_invocation_id) g: vec3<u32>) {
++    if (g.x >= p.bw || g.y >= p.bh) { return; }
++    var xs: array<f32, 9>;
++    var ys: array<f32, 9>;
++    var k = 0;
++    for (var dy = -1; dy <= 1; dy = dy + 1) {
++        for (var dx = -1; dx <= 1; dx = dx + 1) {
++            let x = clamp(i32(g.x) + dx, 0, i32(p.bw) - 1);
++            let y = clamp(i32(g.y) + dy, 0, i32(p.bh) - 1);
++            let v = mv[u32(y) * p.bw + u32(x)];
++            xs[k] = v.x;
++            ys[k] = v.y;
++            k = k + 1;
++        }
++    }
++    for (var i = 1; i < 9; i = i + 1) {
++        let x = xs[i];
++        let y = ys[i];
++        var j = i - 1;
++        while (j >= 0 && xs[j] > x) { xs[j + 1] = xs[j]; j = j - 1; }
++        xs[j + 1] = x;
++        j = i - 1;
++        while (j >= 0 && ys[j] > y) { ys[j + 1] = ys[j]; j = j - 1; }
++        ys[j + 1] = y;
++    }
++    mv[p.nblocks + g.y * p.bw + g.x] = vec2<f32>(xs[4], ys[4]);
++}
++
++fn bil(base: u32, q: vec2<f32>) -> vec3<f32> {
++    let c = clamp(q - 0.5, vec2<f32>(0.0), vec2<f32>(f32(p.w) - 1.0, f32(p.h) - 1.0));
++    let o = floor(c);
++    let f = c - o;
++    let x0 = u32(o.x);
++    let y0 = u32(o.y);
++    let x1 = min(x0 + 1u, p.w - 1u);
++    let y1 = min(y0 + 1u, p.h - 1u);
++    return mix(mix(px(base, x0, y0), px(base, x1, y0), f.x), mix(px(base, x0, y1), px(base, x1, y1), f.x), f.y);
++}
++fn lum_at(second: bool, q: vec2<f32>) -> f32 {
++    let c = clamp(q - 0.5, vec2<f32>(0.0), vec2<f32>(f32(p.lw) - 1.0, f32(p.lh) - 1.0));
++    let o = floor(c);
++    let f = c - o;
++    let x0 = u32(o.x);
++    let y0 = u32(o.y);
++    let x1 = min(x0 + 1u, p.lw - 1u);
++    let y1 = min(y0 + 1u, p.lh - 1u);
++    let base = select(0u, p.lw * p.lh, second);
++    let top = mix(lum[base + y0 * p.lw + x0], lum[base + y0 * p.lw + x1], f.x);
++    let bottom = mix(lum[base + y1 * p.lw + x0], lum[base + y1 * p.lw + x1], f.x);
++    return mix(top, bottom, f.y);
++}
++fn vec_at(x: i32, y: i32) -> vec2<f32> {
++    let cx = clamp(x, 0, i32(p.bw) - 1);
++    let cy = clamp(y, 0, i32(p.bh) - 1);
++    return mv[p.nblocks + u32(cy) * p.bw + u32(cx)];
++}
++
++// The picture at time t (0 = A, 1 = B). Each pixel tries the motion of the four blocks around it and none, and keeps the one under
++// which A moved forward and B moved back agree best (compared on the grey copies, a few grey pixels wide).
++@compute @workgroup_size(8, 8)
++fn warp(@builtin(global_invocation_id) g: vec3<u32>) {
++    if (g.x >= p.w || g.y >= p.h) { return; }
++    let t = p.t;
++    var out: vec3<f32>;
++    if (atomicLoad(&stats[0]) * 2u > p.nblocks) {
++        out = select(px(p.b, g.x, g.y), px(p.a, g.x, g.y), t < 0.5);
++    } else {
++        let unit = f32(2u * p.s);
++        let q = vec2<f32>(f32(g.x) + 0.5, f32(g.y) + 0.5);
++        let lq = q / unit;
++        let b0 = vec2<i32>(floor(lq / 8.0 - 0.5));
++        var cands = array<vec2<f32>, 5>(vec2<f32>(0.0), vec_at(b0.x, b0.y), vec_at(b0.x + 1, b0.y), vec_at(b0.x, b0.y + 1), vec_at(b0.x + 1, b0.y + 1));
++        var best = 1e9;
++        var bv = vec2<f32>(0.0);
++        for (var i = 0; i < 5; i = i + 1) {
++            let v = cands[i];
++            let qa = lq + t * v;
++            let qb = lq - (1.0 - t) * v;
++            var e = 0.0;
++            for (var k = -1; k <= 1; k = k + 1) {
++                let o = vec2<f32>(f32(k), 0.0);
++                e = e + abs(lum_at(false, qa + o) - lum_at(true, qb + o));
++            }
++            e = e + 0.002 * length(v);
++            if (e < best) { best = e; bv = v; }
++        }
++        let a = bil(p.a, q + t * bv * unit);
++        let b = bil(p.b, q - (1.0 - t) * bv * unit);
++        if (best > 0.3) {
++            out = select(b, a, t < 0.5);
++        } else {
++            out = mix(a, b, t);
++        }
++    }
++    img[p.out + g.y * p.w + g.x] = pack4x8unorm(vec4<f32>(out, 1.0));
++}
++)";
++
++struct Frame {
++    std::uint32_t slot;
++    double time;
++    std::uint64_t serial;
++};
++
++struct State {
++    std::mutex ring;     // the pictures and their times
++    std::mutex surface;  // the swap chain (acquire, present, configure): only the thread itself while it has the window
++    std::mutex overlay;  // the quick menu's panel, held briefly (set_overlay, and the present pass here)
++    std::atomic<bool> resize{false};
++    std::atomic<double> hz{60.0};  // the window changed size: the thread configures the swap chain again
++    std::condition_variable cv;
++    std::atomic<bool> want{false};   // switched on
++    std::atomic<bool> owner{false};  // the thread has the window (until it has given it back after being switched off)
++    WGPUBindGroupLayout layout = nullptr;
++    WGPUComputePipeline luma = nullptr, match = nullptr, filter = nullptr, warp = nullptr;
++    WGPUBuffer images = nullptr, lum = nullptr, mv = nullptr, stats = nullptr, params = nullptr, blit_params = nullptr;
++    WGPUBindGroup group = nullptr, blit_group = nullptr;
++    std::uint32_t width = 0, height = 0, scale = 1, words = 0, lw = 0, lh = 0, bw = 0, bh = 0;
++    std::deque<Frame> frames;
++    std::uint64_t serial = 0, last_field = 0;
++    double last_time = 0.0;
++    std::uint64_t pair_a = 0, pair_b = 0;  // the pictures whose motion `mv` holds (0: none)
++    WGPUPresentMode saved_mode = WGPUPresentMode_Fifo;
++    bool fifo = false, broken = false;
++    std::uint64_t made = 0, shown = 0, came = 0;  // generated pictures, presents and the game's pictures, for the log line
++    std::uint64_t dumped = 0;
++    double since = 0.0, next = 0.0;
++};
++State *g = nullptr;  // made at the first switch on and never freed (the detached thread may still use it at exit)
++
++double clock_now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
++
++bool takes_pictures() { return g && (g->want.load() || g->owner.load()); }
++
++void release(WGPUBuffer &b) {
++    if (b) wgpuBufferRelease(b);
++    b = nullptr;
++}
++
++bool make_pipelines() {
++    State &s = *g;
++    WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
++    source.code = view(kShader);
++    WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
++    md.nextInChain = &source.chain;
++    WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
++    if (!module) return false;
++    WGPUBindGroupLayoutEntry le[5];
++    for (int i = 0; i < 5; ++i) {
++        le[i] = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
++        le[i].binding = static_cast<std::uint32_t>(i);
++        le[i].visibility = WGPUShaderStage_Compute;
++        le[i].buffer.type = i == 4 ? WGPUBufferBindingType_Uniform : WGPUBufferBindingType_Storage;
++    }
++    WGPUBindGroupLayoutDescriptor ld = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
++    ld.entryCount = 5;
++    ld.entries = le;
++    s.layout = wgpuDeviceCreateBindGroupLayout(g_device, &ld);
++    WGPUPipelineLayoutDescriptor pld = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
++    pld.bindGroupLayoutCount = 1;
++    pld.bindGroupLayouts = &s.layout;
++    WGPUPipelineLayout pl = wgpuDeviceCreatePipelineLayout(g_device, &pld);
++    const auto make = [&](const char *entry) {
++        WGPUComputePipelineDescriptor cd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
++        cd.layout = pl;
++        cd.compute.module = module;
++        cd.compute.entryPoint = view(entry);
++        return wgpuDeviceCreateComputePipeline(g_device, &cd);
++    };
++    s.luma = make("luma");
++    s.match = make("match_blocks");
++    s.filter = make("filter_blocks");
++    s.warp = make("warp");
++    wgpuPipelineLayoutRelease(pl);
++    wgpuShaderModuleRelease(module);
++    return s.luma && s.match && s.filter && s.warp;
++}
++
++// The buffers for pictures of w x h (at the inner resolution), made again when the size changes. Under the ring lock.
++bool ensure(std::uint32_t w, std::uint32_t h) {
++    State &s = *g;
++    if (s.broken) return false;
++    if (!s.layout && !make_pipelines()) {
++        std::fprintf(stderr, "[framegen] cannot make the pipelines: smooth motion stays off\n");
++        s.broken = true;
++        return false;
++    }
++    if (s.images && w == s.width && h == s.height && g_scale == s.scale) return true;
++    const std::uint64_t words = static_cast<std::uint64_t>(w) * h;
++    const std::uint64_t bytes = words * 4 * (kRing + 1);
++    if (!w || !h || (g_max_buffer_bytes && bytes > g_max_buffer_bytes)) return false;
++    release(s.images);
++    release(s.lum);
++    release(s.mv);
++    if (s.group) wgpuBindGroupRelease(s.group);
++    if (s.blit_group) wgpuBindGroupRelease(s.blit_group);
++    s.group = s.blit_group = nullptr;
++    s.width = w;
++    s.height = h;
++    s.scale = g_scale;
++    s.words = static_cast<std::uint32_t>(words);
++    s.lw = std::max(w / (2 * g_scale), 1u);
++    s.lh = std::max(h / (2 * g_scale), 1u);
++    s.bw = (s.lw + 7) / 8;
++    s.bh = (s.lh + 7) / 8;
++    s.images = make_buffer(bytes, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc);
++    s.lum = make_buffer(static_cast<std::uint64_t>(s.lw) * s.lh * 2 * 4, WGPUBufferUsage_Storage);
++    s.mv = make_buffer(static_cast<std::uint64_t>(s.bw) * s.bh * 2 * 8, WGPUBufferUsage_Storage);
++    if (!s.stats) s.stats = make_buffer(16, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
++    if (!s.params) s.params = make_buffer(48, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
++    if (!s.blit_params) s.blit_params = make_buffer(32, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
++    WGPUBuffer bufs[5] = {s.images, s.lum, s.mv, s.stats, s.params};
++    WGPUBindGroupEntry be[5];
++    for (int i = 0; i < 5; ++i) {
++        be[i] = WGPU_BIND_GROUP_ENTRY_INIT;
++        be[i].binding = static_cast<std::uint32_t>(i);
++        be[i].buffer = bufs[i];
++        be[i].size = WGPU_WHOLE_SIZE;
++    }
++    WGPUBindGroupDescriptor bd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
++    bd.layout = s.layout;
++    bd.entryCount = 5;
++    bd.entries = be;
++    s.group = wgpuDeviceCreateBindGroup(g_device, &bd);
++    WGPUBindGroupEntry bb[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++    bb[0].binding = 0;
++    bb[0].buffer = s.images;
++    bb[0].size = WGPU_WHOLE_SIZE;
++    bb[1].binding = 1;
++    bb[1].buffer = s.blit_params;
++    bb[1].size = 32;
++    WGPUBindGroupDescriptor bbd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
++    bbd.layout = g_blit_layout;
++    bbd.entryCount = 2;
++    bbd.entries = bb;
++    s.blit_group = wgpuDeviceCreateBindGroup(g_device, &bbd);
++    s.frames.clear();
++    s.pair_a = s.pair_b = 0;
++    std::fprintf(stderr, "[framegen] pictures of %u x %u, motion in %u x %u blocks\n", w, h, s.bw, s.bh);
++    return s.group && s.blit_group;
++}
++
++// present(): the game's new picture (at `from` in the scratch buffer, w x h) goes into the ring, with its time.
++void push_frame(std::uint32_t from, std::uint32_t w, std::uint32_t h) {
++    State &s = *g;
++    post::drain();  // the picture's own work is in the queue before the copy
++    {
++        std::lock_guard<std::mutex> lock(s.ring);
++        if (!ensure(w, h)) return;
++        const std::uint32_t slot = static_cast<std::uint32_t>(s.serial % kRing);
++        WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
++        wgpuCommandEncoderCopyBufferToBuffer(enc, g_scratch, static_cast<std::uint64_t>(from) * 4, s.images, static_cast<std::uint64_t>(slot) * s.words * 4,
++                                             static_cast<std::uint64_t>(s.words) * 4);
++        WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++        wgpuQueueSubmit(g_queue, 1, &cmd);
++        wgpuCommandBufferRelease(cmd);
++        wgpuCommandEncoderRelease(enc);
++        // The picture's time: the fields since the last one at the TV's rate, pulled a little towards when it came (the game's
++        // thread is not exactly on time); a long gap (a pause, a load) starts the clock again.
++        const double now = clock_now();
++        const std::uint64_t field = frame_count();
++        double t = now;
++        if (!s.frames.empty() && field > s.last_field) {
++            const double ideal = s.last_time + static_cast<double>(field - s.last_field) * kField;
++            if (std::abs(now - ideal) < 0.05) t = ideal + 0.05 * (now - ideal);
++        }
++        s.last_time = t;
++        s.last_field = field;
++        ++s.serial;
++        s.frames.push_back({slot, t, s.serial});
++        ++s.came;
++        while (s.frames.size() > kRing - 1) s.frames.pop_front();
++    }
++    s.cv.notify_all();
++}
++
++// PS2_FRAMEGEN_DUMP=<folder>: now and then A, B and the picture made between them, as PPM files (a measuring aid; it stalls the thread).
++void dump_pictures(const std::string &folder, std::uint32_t a, std::uint32_t b, std::uint32_t out, float t) {
++    State &s = *g;
++    const std::uint64_t bytes = static_cast<std::uint64_t>(s.words) * 4;
++    WGPUBuffer read = make_buffer(bytes * 3, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
++    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
++    const std::uint32_t from[3] = {a, out, b};
++    for (int i = 0; i < 3; ++i) wgpuCommandEncoderCopyBufferToBuffer(enc, s.images, static_cast<std::uint64_t>(from[i]) * 4, read, bytes * i, bytes);
++    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++    wgpuQueueSubmit(g_queue, 1, &cmd);
++    wgpuCommandBufferRelease(cmd);
++    wgpuCommandEncoderRelease(enc);
++    std::atomic<bool> done{false};
++    WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
++    cb.mode = WGPUCallbackMode_AllowProcessEvents;
++    cb.callback = [](WGPUMapAsyncStatus, WGPUStringView, void *flag, void *) { static_cast<std::atomic<bool> *>(flag)->store(true); };
++    cb.userdata1 = &done;
++    wgpuBufferMapAsync(read, WGPUMapMode_Read, 0, bytes * 3, cb);
++    while (!done.load()) wgpuDevicePoll(g_device, true, nullptr);
++    const auto *px = static_cast<const std::uint32_t *>(wgpuBufferGetConstMappedRange(read, 0, bytes * 3));
++    const char *names[3] = {"a", "t", "b"};
++    for (int i = 0; px && i < 3; ++i) {
++        const std::string path = folder + "/fg" + std::to_string(s.dumped) + "_" + names[i] + (i == 1 ? std::to_string(static_cast<int>(t * 100)) : "") + ".ppm";
++        if (std::FILE *f = os::open(path.c_str(), "wb")) {
++            std::fprintf(f, "P6\n%u %u\n255\n", s.width, s.height);
++            std::vector<unsigned char> row(s.width * 3);
++            for (std::uint32_t y = 0; y < s.height; ++y) {
++                for (std::uint32_t x = 0; x < s.width; ++x) {
++                    const std::uint32_t c = px[static_cast<std::uint64_t>(i) * s.words + y * s.width + x];
++                    row[x * 3] = c & 0xFF;
++                    row[x * 3 + 1] = (c >> 8) & 0xFF;
++                    row[x * 3 + 2] = (c >> 16) & 0xFF;
++                }
++                std::fwrite(row.data(), 1, row.size(), f);
++            }
++            std::fclose(f);
++        }
++    }
++    wgpuBufferUnmap(read);
++    wgpuBufferRelease(read);
++    ++s.dumped;
++}
++
++// One picture for the window at time `now`: the ring's pictures around now - delay, made between them when needed. Under both locks.
++void draw(WGPUTextureView target, double now) {
++    State &s = *g;
++    const std::size_t n = s.frames.size();
++    double gap = 1.0 / 60.0;
++    if (n >= 2) gap = std::clamp(s.frames[n - 1].time - s.frames[n - 2].time, 1.0 / 120.0, 1.0 / 20.0);
++    const double at = now - gap - 0.004;
++    int i = -1;
++    for (std::size_t k = 0; k < n; ++k)
++        if (s.frames[k].time <= at) i = static_cast<int>(k);
++    std::uint32_t show = s.frames[n - 1].slot * s.words;
++    bool make = false, dump_at = false;
++    float t = 1.0f;
++    const Frame *a = nullptr, *b = nullptr;
++    if (i < 0) show = s.frames[0].slot * s.words;
++    else if (static_cast<std::size_t>(i) + 1 < n) {
++        a = &s.frames[static_cast<std::size_t>(i)];
++        b = &s.frames[static_cast<std::size_t>(i) + 1];
++        const double span = b->time - a->time;
++        t = static_cast<float>((at - a->time) / span);
++        if (span > 0.1 || t < 0.03f) show = a->slot * s.words;
++        else if (t > 0.97f) show = b->slot * s.words;
++        else make = true;
++    }
++    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
++    if (make) {
++        const std::uint32_t out = kRing * s.words;
++        std::uint32_t words[12] = {s.width, s.height, a->slot * s.words, b->slot * s.words, out, s.scale, s.lw, s.lh, s.bw, s.bh, 0, s.bw * s.bh};
++        std::memcpy(&words[10], &t, 4);
++        wgpuQueueWriteBuffer(g_queue, s.params, 0, words, sizeof words);
++        WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(enc, nullptr);
++        wgpuComputePassEncoderSetBindGroup(pass, 0, s.group, 0, nullptr);
++        if (s.pair_a != a->serial || s.pair_b != b->serial) {
++            wgpuComputePassEncoderSetPipeline(pass, s.luma);
++            wgpuComputePassEncoderDispatchWorkgroups(pass, (s.lw + 7) / 8, (s.lh + 7) / 8, 1);
++            wgpuComputePassEncoderSetPipeline(pass, s.match);
++            wgpuComputePassEncoderDispatchWorkgroups(pass, s.bw, s.bh, 1);
++            wgpuComputePassEncoderSetPipeline(pass, s.filter);
++            wgpuComputePassEncoderDispatchWorkgroups(pass, (s.bw + 7) / 8, (s.bh + 7) / 8, 1);
++            s.pair_a = a->serial;
++            s.pair_b = b->serial;
++        }
++        wgpuComputePassEncoderSetPipeline(pass, s.warp);
++        wgpuComputePassEncoderDispatchWorkgroups(pass, (s.width + 7) / 8, (s.height + 7) / 8, 1);
++        wgpuComputePassEncoderEnd(pass);
++        wgpuComputePassEncoderRelease(pass);
++        show = out;
++        ++s.made;
++        static const std::uint64_t dump_from = std::strtoull(os::env("PS2_FRAMEGEN_DUMP_FROM").c_str(), nullptr, 10);  // from this game frame on
++        dump_at = frame_count() >= dump_from && s.made % 37 == 0 && s.dumped < 40;
++    }
++    const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
++    const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
++    const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
++    const std::uint32_t blit[8] = {s.width, s.height, show, show, 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
++    wgpuQueueWriteBuffer(g_queue, s.blit_params, 0, blit, sizeof blit);
++    {
++        std::lock_guard<std::mutex> panel(s.overlay);
++        encode_present(enc, target, nullptr, nullptr, s.blit_group);
++    }
++    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++    wgpuQueueSubmit(g_queue, 1, &cmd);
++    wgpuCommandBufferRelease(cmd);
++    wgpuCommandEncoderRelease(enc);
++    static const std::string dump = os::env("PS2_FRAMEGEN_DUMP");
++    if (dump_at && !dump.empty()) dump_pictures(dump, a->slot * s.words, b->slot * s.words, kRing * s.words, t);
++}
++
++void loop() {
++#if defined(__linux__)
++    pthread_setname_np(pthread_self(), "ps2 framegen");
++#endif
++    State &s = *g;
++    for (;;) {
++        {
++            std::unique_lock<std::mutex> lock(s.ring);
++            s.cv.wait(lock, [&] { return s.want.load() ? !s.frames.empty() : s.owner.load(); });
++        }
++        if (!s.want.load()) {  // switched off: the window goes back to the game's thread, with its own present mode
++            std::lock_guard<std::mutex> lock(s.surface);
++            if (s.resize.exchange(false)) configure_surface();
++            s.fifo = false;
++            s.owner = false;
++            std::fprintf(stderr, "[framegen] off\n");
++            continue;
++        }
++        s.owner = true;
++        std::unique_lock<std::mutex> lock(s.surface);
++        if (!s.fifo) {  // (the flag now only means: switched on and announced)
++            s.saved_mode = g_present_mode;
++            s.fifo = true;
++            s.since = clock_now();
++            s.next = s.since;
++            std::fprintf(stderr, "[framegen] on: the window shows pictures at %.0f Hz, made between the game's\n", s.hz.load());
++        }
++        {  // the screen's rate by our own clock (a present does not wait for it in Mailbox)
++            const double period = 1.0 / std::clamp(s.hz.load(), 30.0, 500.0);
++            s.next += period;
++            const double now = clock_now();
++            if (s.next < now - period) s.next = now;
++            else if (s.next > now) {
++                lock.unlock();
++                std::this_thread::sleep_for(std::chrono::duration<double>(s.next - now));
++                lock.lock();
++            }
++        }
++        if (s.resize.exchange(false)) configure_surface();
++        WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
++        wgpuSurfaceGetCurrentTexture(g_surface, &st);
++        if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal && st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
++            if (st.texture) wgpuTextureRelease(st.texture);
++            if (st.status == WGPUSurfaceGetCurrentTextureStatus_Outdated || st.status == WGPUSurfaceGetCurrentTextureStatus_Lost) configure_surface();
++            lock.unlock();
++            std::this_thread::sleep_for(std::chrono::milliseconds(4));
++            continue;
++        }
++        WGPUTextureView target = wgpuTextureCreateView(st.texture, nullptr);
++        const double now = clock_now();
++        {
++            std::lock_guard<std::mutex> ring(s.ring);
++            draw(target, now);
++        }
++        wgpuSurfacePresent(g_surface);
++        wgpuTextureViewRelease(target);
++        wgpuTextureRelease(st.texture);
++        ++s.shown;
++        if (const double t = clock_now(); t - s.since >= 10.0) {
++            std::fprintf(stderr, "[framegen] %.0f pictures a second shown, %.0f of them made between the game's (%.0f a second from the game)\n",
++                         s.shown / (t - s.since), s.made / (t - s.since), s.came / (t - s.since));
++            s.shown = s.made = s.came = 0;
++            s.since = t;
++        }
++    }
++}
++
++}  // namespace fg
++
++void set_framegen(bool on) {
++    if (!g_surface || !g_device) return;
++    static bool started = false;
++    if (!on && !started) return;
++    if (!fg::g) fg::g = new fg::State;
++    if (!started) {
++        started = true;
++        std::thread(fg::loop).detach();
++    }
++    fg::g->want = on;
++    fg::g->cv.notify_all();
++}
++
++void set_framegen_rate(double hz) {
++    if (!fg::g) fg::g = new fg::State;  // (the thread starts with the first set_framegen(true))
++    fg::g->hz = hz > 0 ? hz : 60.0;
++}
++
++bool framegen() { return fg::g && fg::g->want.load(); }
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index 8776439..ce072a4 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -3827,7 +3827,8 @@ void ensure_capacity() {
+ 
+ // The picture onto the window's texture: the blit (blit.wgsl) and the overlay panel, one render pass. With `pipeline` (PS2_BLIT_CHECK)
+ // that present pass instead of g_blit, and no overlay.
+-void encode_present(WGPUCommandEncoder enc, WGPUTextureView view, const WGPUPassTimestampWrites *timestamps, WGPURenderPipeline pipeline = nullptr) {
++void encode_present(WGPUCommandEncoder enc, WGPUTextureView view, const WGPUPassTimestampWrites *timestamps, WGPURenderPipeline pipeline = nullptr,
++                    WGPUBindGroup group = nullptr) {
+     WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+     color.view = view;
+     color.loadOp = WGPULoadOp_Clear;
+@@ -3843,7 +3844,7 @@ void encode_present(WGPUCommandEncoder enc, WGPUTextureView view, const WGPUPass
+     const float vw = std::min(w, h * aspect), vh = vw / aspect;
+     wgpuRenderPassEncoderSetViewport(rp, (w - vw) * 0.5f, (h - vh) * 0.5f, vw, vh, 0.0f, 1.0f);
+     wgpuRenderPassEncoderSetPipeline(rp, pipeline ? pipeline : g_blit);
+-    wgpuRenderPassEncoderSetBindGroup(rp, 0, g_blit_group, 0, nullptr);
++    wgpuRenderPassEncoderSetBindGroup(rp, 0, group ? group : g_blit_group, 0, nullptr);
+     wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
+     if (!pipeline && g_overlay.on && g_overlay.group && g_surface_width && g_surface_height) {
+         // the panel's own rectangle, cut to the window (a window made smaller than the panel shows its top left part)
+@@ -6596,8 +6597,16 @@ bool attach_surface(const SurfaceTarget &target) {
+     return g_blit != nullptr;
+ }
+ 
++#include "framegen.inc"
++
+ void resize_surface(std::uint32_t width, std::uint32_t height) {
+     if (!g_surface || (width == g_surface_width && height == g_surface_height)) return;
++    if (fg::takes_pictures()) {  // the frame generator's thread has the swap chain: it configures it again (framegen.inc)
++        g_surface_width = width;
++        g_surface_height = height;
++        fg::g->resize = true;
++        return;
++    }
+     g_surface_width = width;
+     g_surface_height = height;
+     configure_surface();
+@@ -6902,6 +6911,12 @@ bool present(const DisplaySource &src) {
+     g_have_previous = true;
+     g_last_width = src.width;
+     g_last_height = src.height;
++    if (fg::takes_pictures()) {  // smooth motion: the picture goes to the frame generator's thread, which presents (framegen.inc)
++        submit();
++        fg::push_frame(current, src.width * g_scale, src.height * g_scale);
++        log.picture();
++        return true;
++    }
+     if (log.on) log.lap(log.flush);
+     static FakeStatus fake;
+     WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
+@@ -7048,6 +7063,8 @@ bool make_overlay_pipeline() {
+ 
+ void set_overlay(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height, std::uint32_t x, std::uint32_t y) {
+     post::drain();
++    std::unique_lock<std::mutex> fg_lock;
++    if (fg::g) fg_lock = std::unique_lock<std::mutex>(fg::g->overlay);  // the frame generator's thread draws the panel too
+     if (!rgba || !width || !height || !g_surface) {
+         g_overlay.on = false;
+         ++g_picture_epoch;
+@@ -7086,6 +7103,7 @@ void set_overlay(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t h
+ 
+ bool present_again() {
+     if (!g_surface) return false;
++    if (fg::takes_pictures()) return true;  // the frame generator's thread presents all the time, the panel with it
+     post::drain();
+     apply_pending_scale();
+     if (!g_have_previous) return false;
+diff --git a/runtime/src/gs/gpu/overlay.hpp b/runtime/src/gs/gpu/overlay.hpp
+index 32798e9..837da68 100644
+--- a/runtime/src/gs/gpu/overlay.hpp
++++ b/runtime/src/gs/gpu/overlay.hpp
+@@ -13,5 +13,10 @@ void set_overlay(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t h
+ // The last picture of the game once more, with the picture look of now and the overlay: for a game that waits (the menu is open) and
+ // sends no new pictures. False when there is no window surface or no picture yet.
+ bool present_again();
++// Smooth motion (framegen.inc): pictures made between the game's, shown at the screen's refresh rate. Needs the window's surface.
++void set_framegen(bool on);
++// The refresh rate of the screen the window is on (the frame generator presents at it); 0 or less: unknown (60 is used)
++void set_framegen_rate(double hz);
++bool framegen();
+ 
+ }  // namespace ps2::gs::gpu

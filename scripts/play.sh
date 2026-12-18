@@ -23,6 +23,8 @@ fi
 [[ "$scale" =~ ^[1-4]$ ]] || { echo "La escala va de 1 a 4 (has puesto $scale)" >&2; exit 1; }
 export PS2_SCALE="$scale"
 export PS2_KEY_DIAGONAL="$NEMO_KEY_DIAGONAL"
+# El parche de patches/arreglos.pnach quita el temblor entrelazado: sin él hace falta la mezcla.
+export PS2_NO_DEINTERLACE=1
 
 if [ "$NEMO_TEX_DUMP" = 1 ]; then
   mkdir -p "$NEMO_TEX_DUMP_DIR"

@@ -76,7 +76,7 @@ Controles:
 | **W A S D** | Stick izquierdo |
 | **Esc** | Start |
 | **Espacio**, **E**, **Q**, **F**, **Shift** y botones del ratón | Botones del juego |
-| **F1** | Menú rápido: muestra y cambia las teclas |
+| **F1** | Menú rápido: teclas, resolución y **Smooth motion** (imágenes a la frecuencia de tu pantalla, p. ej. 180 Hz) |
 | **F11** | Pantalla completa |
 | **F5** / **F8** | Guardar / cargar estado |
 
