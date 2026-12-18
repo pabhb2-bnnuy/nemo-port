@@ -22,6 +22,7 @@ if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
 fi
 [[ "$scale" =~ ^[1-4]$ ]] || { echo "La escala va de 1 a 4 (has puesto $scale)" >&2; exit 1; }
 export PS2_SCALE="$scale"
+export PS2_KEY_DIAGONAL="$NEMO_KEY_DIAGONAL"
 
 if [ "$NEMO_TEX_DUMP" = 1 ]; then
   mkdir -p "$NEMO_TEX_DUMP_DIR"

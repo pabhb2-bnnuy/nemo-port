@@ -9,3 +9,4 @@ Cuando un arreglo entra upstream, se borra el parche de aquí y se sube el commi
 |---|---|---|
 | `ps2-native-recomp/0001-cdvdman-async-seek.patch` | `sceCdSeek` no llamaba al callback de `sceCdCallback`; `NUSOUND2.IRX` esperaba para siempre y el juego no pasaba de la pantalla negra | Sin enviar |
 | `ps2-native-recomp/0002-tex-override-budget.patch` | El espacio para texturas HD estaba fijo en 112 MB; un nivel con texturas x4 no cabía y se recargaban PNGs en mitad de la partida. Ahora es configurable con `PS2_TEX_OVERRIDE_MB` | Sin enviar |
+| `ps2-native-recomp/0003-key-diagonal-square.patch` | Con dos teclas, el stick quedaba a 90 de 127 en cada eje: en diagonal, Marlin nadaba un 27 % más lento. `PS2_KEY_DIAGONAL=square` lo pone en la esquina, como un mando de PS2 | Sin enviar |

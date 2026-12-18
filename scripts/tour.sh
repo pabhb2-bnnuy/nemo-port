@@ -72,7 +72,7 @@ case "${1:-}" in
     mapfile -t args < <(base_args)
     echo "Grabando el tour '$name'. Juega la parte que quieras cubrir y cierra la ventana. No uses F5/F8."
     mkdir -p "$NEMO_TEX_DUMP_DIR"
-    (cd "$RECOMP_DIR" && PS2_SCALE="$NEMO_SCALE" PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$run" "${args[@]}" \
+    (cd "$RECOMP_DIR" && PS2_SCALE="$NEMO_SCALE" PS2_KEY_DIAGONAL="$NEMO_KEY_DIAGONAL" PS2_TEX_DUMP="$NEMO_TEX_DUMP_DIR" "$run" "${args[@]}" \
         --memcard "$tmp/card.ps2" --quick-dir "$tmp" --record "$tmp/tour.inputs") || true
     [ -s "$tmp/tour.inputs" ] || { echo "No se ha grabado nada" >&2; exit 1; }
     sanitize "$tmp/tour.inputs" "$tmp/clean.inputs"

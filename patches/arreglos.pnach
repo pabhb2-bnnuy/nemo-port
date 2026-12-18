@@ -1,0 +1,14 @@
+gametitle=Disney-Pixar Finding Nemo (U)(SLUS-20628) - arreglos de nemo-port
+
+// Pez cursor de los menús visible en partida con el parche 16:9.
+// Autor: nemo-port. Detalle en docs/estado.md.
+//
+// Los menús usan un pez como cursor. Fuera de los menús, el juego lo aparca en
+// x = -1.2 (coordenadas de pantalla de -1 a 1): justo fuera del borde izquierdo en 4:3.
+// El parche 16:9 multiplica la X por 0,75, así que queda en -0,9: dentro de la imagen,
+// pegado al borde izquierdo, durante toda la partida.
+//
+// -1.2 es un dato inicial del ejecutable en 0x4FDBDC (.sdata), que solo se lee (en
+// 0x219D10, 0x21C864, 0x21C8B0 y 0x221268). Se cambia por -2.0, que en 16:9 queda en
+// -1,5: fuera de la imagen. Al abrir un menú, el pez entra desde un poco más lejos.
+patch=1,EE,004fdbdc,word,c0000000 // -1.2 (bf99999a) -> -2.0

@@ -27,6 +27,10 @@ NEMO_WIDESCREEN="${NEMO_WIDESCREEN:-1}"
 # 3 = 1920x1344, lo justo para 1080p. 4 = 2560x1792, para 1440p o como supersampling en 1080p.
 NEMO_SCALE="${NEMO_SCALE:-3}"
 
+# Diagonal del teclado: square = en la esquina, como un mando de PS2 (Marlin nada igual de rápido
+# en diagonal que recto). round = la del runtime original, un 27 % más lenta en este juego.
+NEMO_KEY_DIAGONAL="${NEMO_KEY_DIAGONAL:-square}"
+
 # --- Texturas HD (docs/texturas-hd.md) ---------------------------------------
 NEMO_TEX="$NEMO_WORK/textures"
 NEMO_TEX_DUMP_DIR="$NEMO_TEX/dump"   # texturas originales volcadas (de los tours y al jugar)

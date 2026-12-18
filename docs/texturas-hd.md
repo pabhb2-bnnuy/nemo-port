@@ -75,8 +75,12 @@ Reglas:
   reproducirse desde el encendido.
 - La grabación empieza con una tarjeta de memoria nueva: no se cargan tus partidas.
 - `record` solo guarda el tour si al reproducirlo sin ventana el juego va igual.
-- Un tour depende del build exacto: el commit de la herramienta, sus parches y el parche 16:9.
-  Si cambia alguno, `tour.sh verify` dirá qué tours hay que volver a grabar.
+- Un tour depende del build exacto: el commit de la herramienta, sus parches, el parche 16:9 y
+  los de `patches/`. Si cambia alguno, las sumas de comprobación dejan de coincidir y
+  `tour.sh verify` da `DIFFERENT`, aunque el juego haga lo mismo. Para el volcado no importa:
+  `textures.sh dump` sigue reproduciendo los mandos (`--replay-continue`) y vuelca lo que
+  vaya saliendo. Solo hay que volver a grabar un tour si el cambio altera lo que pasa en
+  partida.
 
 Hay que tener en cuenta que no está comprobado que un tour se reproduzca igual en otro
 ordenador (otro procesador, otra GPU). Si se desvía, lo volcado hasta ese punto vale igual, y

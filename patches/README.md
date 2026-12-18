@@ -8,6 +8,13 @@ Juego: `SLUS-20628`, CRC `1E70F18D`.
 
 Cada parche debe llevar comentarios que digan qué cambia, de dónde sale y quién es su autor.
 
+| Parche | Qué arregla |
+|---|---|
+| `arreglos.pnach` | El pez cursor de los menús se veía en el borde izquierdo durante toda la partida con el 16:9 |
+
+**Cuidado:** cambiar un parche cambia el ejecutable, y las sumas de comprobación de los tours
+dejan de coincidir (`scripts/tour.sh verify` lo dirá). Ver [docs/texturas-hd.md](../docs/texturas-hd.md).
+
 ## Parches de la comunidad
 
 No se copian aquí porque el repositorio `PCSX2/pcsx2_patches` no tiene licencia.

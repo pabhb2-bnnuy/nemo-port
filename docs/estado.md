@@ -77,6 +77,29 @@ Cualquier usuario puede generar su paquete con `scripts/textures.sh all` (ver
 primer nivel, con 512 MB para texturas HD, cada textura se carga una sola vez y el juego
 sigue a 60 fps.
 
+## 2026-12-18: pez de los menús y diagonal del teclado
+
+**Pez cursor visible en partida (16:9).** Los menús usan un pez como cursor; fuera de ellos el
+juego lo aparca en x = -1.2, justo fuera de la imagen en 4:3. El parche 16:9 multiplica la X
+por 0,75 y lo dejaba en -0,9, pegado al borde izquierdo durante toda la partida. Se encontró
+con volcados de RAM (en partida, menú en «Resume», «Restart», «Exit»): el cursor está en
+`0x4FDCD4/D8` y su posición de reposo es un dato del ejecutable en `0x4FDBDC` que solo se lee.
+[`patches/arreglos.pnach`](../patches/arreglos.pnach) lo cambia a -2.0.
+
+**Diagonal del teclado lenta.** Con dos teclas, el runtime ponía cada eje del stick a 90 de
+127. El juego toma la velocidad del empuje, limitado al máximo. Medido con volcados de RAM
+desde el mismo punto, durante 150 imágenes:
+
+| Mando | Distancia |
+|---|---|
+| Recto | 113,5 |
+| Diagonal en la esquina (como un mando de PS2) | 113,5 |
+| Diagonal del teclado | 82,5 (-27 %) |
+
+El parche [`0003`](../tool-patches/ps2-native-recomp/0003-key-diagonal-square.patch) añade
+`PS2_KEY_DIAGONAL=square`, activado por defecto en `play.sh` (`NEMO_KEY_DIAGONAL`). Con un
+mando físico no pasaba: el runtime ya lleva su diagonal a la esquina.
+
 ## Siguiente paso
 
 1. Jugarlo en ventana: menús, primer nivel, sonido, guardar partida. Ir apuntando los fallos aquí.

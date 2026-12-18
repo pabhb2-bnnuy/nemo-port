@@ -1,0 +1,27 @@
+host: diagonal del teclado en la esquina (PS2_KEY_DIAGONAL=square)
+
+Con dos teclas, el runtime pone cada eje del stick a 90 del centro (en vez
+de 127), en un círculo. Un mando de consola, y un mando físico con
+stick_map, llegan a la esquina. Buscando a Nemo toma la velocidad del
+empuje limitado al máximo: con la diagonal del teclado Marlin nada un 27 %
+más lento (82,5 frente a 113,5 en 150 imágenes; en la esquina, igual que
+recto). Opcional: el valor por defecto no cambia.
+
+diff --git a/host/window.cpp b/host/window.cpp
+index 419c9cc..a09459f 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -685,8 +685,12 @@ void show_key_card(const char *why) {
+ 
+ // A stick pushed by keys: all the way in a direction; two keys make a diagonal that is as far from the middle as a straight push
+ // (not 1.4 times as far, which the game would take as a push past the stick's circle).
++// PS2_KEY_DIAGONAL=square puts the diagonal in the corner instead, as a console pad and a controller (stick_map) read it: a game
++// that takes its speed from each axis, or from the push capped at full, then moves as fast on a diagonal as straight on
++// (Finding Nemo swims about 27 % slower on the shorter diagonal).
+ void push_stick(int dx, int dy, std::uint8_t &x, std::uint8_t &y) {
+-    const bool diagonal = dx != 0 && dy != 0;
++    static const bool square = ps2::os::env("PS2_KEY_DIAGONAL") == "square";
++    const bool diagonal = dx != 0 && dy != 0 && !square;
+     if (dx) x = diagonal ? static_cast<std::uint8_t>(0x80 + dx * 90) : (dx < 0 ? 0x00 : 0xFF);
+     if (dy) y = diagonal ? static_cast<std::uint8_t>(0x80 + dy * 90) : (dy < 0 ? 0x00 : 0xFF);
+ }
